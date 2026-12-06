@@ -4,51 +4,77 @@ import type { PetView, Species } from "./rules";
 import { apiLimits, checkName, petStatus } from "./rules";
 import { Api } from "./api";
 import { ServerClock } from "./clock";
-import { DevSession } from "./session";
+import { DevSession, DirectorySession, isLoopback, type Session, SignedOut } from "./session";
 import { PetScreen } from "./PetScreen";
 
 export function App() {
-  const [session, setSession] = useState(() => DevSession.restore());
-  if (!session) return <SignIn onSignIn={setSession} />;
+  const [session, setSession] = useState<Session | undefined>(() => DevSession.restore());
+  const [starting, setStarting] = useState(!session);
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    if (session) return;
+    const here = new URL(location.href);
+    const start =
+      here.pathname === "/auth/callback"
+        ? DirectorySession.complete(here).finally(() => history.replaceState(null, "", "/"))
+        : DirectorySession.restore();
+    start.then(
+      (s) => s && setSession(s),
+      (e: Error) => setError(e.message),
+    ).finally(() => setStarting(false));
+  }, []);
+
+  if (starting) return null;
+  if (!session) return <SignIn error={error} onSignIn={setSession} />;
   return (
     <Home
       key={session.user}
       session={session}
       onSignOut={() => {
-        DevSession.clear();
+        void session.signOut();
         setSession(undefined);
       }}
     />
   );
 }
 
-function SignIn(props: { onSignIn: (s: DevSession) => void }) {
+function SignIn(props: { error?: string; onSignIn: (s: Session) => void }) {
   const [id, setId] = useState("");
-  const session = DevSession.fromId(id);
+  const dev = DevSession.fromId(id);
   return (
     <Container size="xs" py="xl">
       <Stack>
         <Title>vox.pet</Title>
-        <Alert color="yellow" title="Development sign-in">
-          Real sign-in through vox.directory comes later. For now, pick any user id. Needs the server running with --dev-auth.
-        </Alert>
-        <TextInput label="User id" placeholder="john" value={id} onChange={(e) => setId(e.currentTarget.value)} />
-        <Button
-          disabled={!session}
-          onClick={() => {
-            if (!session) return;
-            session.save();
-            props.onSignIn(session);
-          }}
-        >
-          Sign in
-        </Button>
+        {props.error && <Alert color="red">{props.error}</Alert>}
+        <Button onClick={() => void DirectorySession.begin()}>Sign in with vox.directory</Button>
+        {isLoopback() && (
+          <Card withBorder>
+            <Stack>
+              <Text size="sm" c="dimmed">
+                Development sign-in: any user id. Needs the server running with --dev-auth.
+              </Text>
+              <TextInput label="User id" placeholder="john" value={id} onChange={(e) => setId(e.currentTarget.value)} />
+              <Button
+                variant="light"
+                disabled={!dev}
+                onClick={() => {
+                  if (!dev) return;
+                  dev.save();
+                  props.onSignIn(dev);
+                }}
+              >
+                Sign in as {id || "…"}
+              </Button>
+            </Stack>
+          </Card>
+        )}
       </Stack>
     </Container>
   );
 }
 
-function Home(props: { session: DevSession; onSignOut: () => void }) {
+function Home(props: { session: Session; onSignOut: () => void }) {
   const clock = useMemo(() => new ServerClock(), []);
   const api = useMemo(() => new Api(props.session, clock), [props.session, clock]);
   const [pets, setPets] = useState<PetView[]>();
@@ -63,7 +89,7 @@ function Home(props: { session: DevSession; onSignOut: () => void }) {
         setSpecies(s.species);
         setError(undefined);
       },
-      (e: Error) => setError(e.message),
+      (e: Error) => (e instanceof SignedOut ? props.onSignOut() : setError(e.message)),
     );
   useEffect(() => void load(), [api]);
 
