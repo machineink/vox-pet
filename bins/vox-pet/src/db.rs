@@ -173,7 +173,7 @@ pub fn delete_owner(db: &Connection, owner: &str) -> rusqlite::Result<usize> {
 /// Every pet, for the reminder scan (alpha scale: a few hundred).
 pub fn all_pets(db: &Connection) -> rusqlite::Result<Vec<PetRow>> {
     let mut stmt = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM pets ORDER BY owner, adopted_at, id"
+        "SELECT {COLUMNS} FROM pets ORDER BY owner, adopted_at, rowid"
     ))?;
     stmt.query_map([], row)?.collect()
 }
