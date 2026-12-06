@@ -85,6 +85,10 @@ pub struct Directory {
     /// When a fetch was last started, so an unknown key id cannot make every
     /// request fetch.
     last_attempt: AtomicI64,
+    /// Held during a fetch. Requests that need keys wait for the fetch in
+    /// flight instead of failing: after a start the first requests come
+    /// together, and all but one would otherwise find no keys.
+    fetching: tokio::sync::Mutex<()>,
 }
 
 #[derive(Default)]
@@ -104,6 +108,7 @@ impl Directory {
             audience: audience.to_owned(),
             keys: RwLock::default(),
             last_attempt: AtomicI64::new(Millis::MIN),
+            fetching: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -118,6 +123,7 @@ impl Directory {
                 fetched_at: Some(Millis::MAX),
             }),
             last_attempt: AtomicI64::new(Millis::MIN),
+            fetching: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -134,25 +140,26 @@ impl Directory {
     /// at most once per [`REFETCH_AFTER`].
     async fn refresh_if_needed(&self, kid: &str, now: Millis) {
         let Some(url) = &self.jwks_url else { return };
-        let stale = {
+        let stale = || {
             let keys = self.keys.read().unwrap_or_else(|e| e.into_inner());
             !keys.by_kid.contains_key(kid)
                 || keys
                     .fetched_at
                     .is_none_or(|t| now.saturating_sub(t) > KEYS_MAX_AGE)
         };
-        if !stale {
+        if !stale() {
+            return;
+        }
+        // One fetch at a time; whoever waited looks again once it is done.
+        let _fetching = self.fetching.lock().await;
+        if !stale() {
             return;
         }
         let last = self.last_attempt.load(Ordering::SeqCst);
-        if now.saturating_sub(last) < REFETCH_AFTER
-            || self
-                .last_attempt
-                .compare_exchange(last, now, Ordering::SeqCst, Ordering::SeqCst)
-                .is_err()
-        {
+        if now.saturating_sub(last) < REFETCH_AFTER {
             return;
         }
+        self.last_attempt.store(now, Ordering::SeqCst);
         match fetch_jwks(url).await {
             Ok(by_kid) => {
                 *self.keys.write().unwrap_or_else(|e| e.into_inner()) = Keys {
@@ -371,7 +378,12 @@ impl FromRequestParts<Arc<crate::State>> for Owner {
                     .ok_or_else(|| ApiError::unauthorized("sign in with vox.directory"))?;
                 dir.owner(token.trim(), (state.clock)())
                     .await
-                    .map_err(|_| ApiError::unauthorized("invalid token"))
+                    .map_err(|why| {
+                        // The reason, never the token: enough to tell a key,
+                        // issuer or audience mismatch from an expired token.
+                        eprintln!("vox-pet: refused a token: {why:?}");
+                        ApiError::unauthorized("invalid token")
+                    })
             }
             Auth::Dev => {
                 let urn = parts
