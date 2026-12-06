@@ -25,6 +25,9 @@ async function build(): Promise<boolean> {
     entrypoints: [path.join(root, "src/index.html")],
     outdir: out,
     minify: true,
+    // Absolute URLs: index.html is also served for deep links such as
+    // /auth/callback, where "./chunks/…" would point at /auth/chunks/….
+    publicPath: "/",
     sourcemap: "linked",
     naming: { entry: "[name].[ext]", chunk: "chunks/[name]-[hash].[ext]", asset: "static/[name]-[hash].[ext]" },
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
