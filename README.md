@@ -15,6 +15,8 @@ Plan: https://claude.ai/artifact/GsgEpAShMNs5a7b4NdYTqi
 | `api/openapi.json` | API spec, generated from the server's Rust types (`pet-core` included); app clients are generated from it | Started |
 | `crates/pet-api` | API request and response types, shared by the server, the OpenAPI spec and the web app's TypeScript types | Started |
 | `apps/web` | React + three.js SPA and PWA (Bun, Mantine, like the vox site) | Started |
+| `apps/edge` | Cloudflare Worker on vox.pet: serves the web app, passes `/v1` to the server's container, wakes it each minute (deployed with `cf`) | Started |
+| `deploy` | The server's container image: vox-pet under Litestream, SQLite streamed to R2 | Started |
 | `apps/apple` | Swift app for iOS and watchOS, widgets, Live Activities | Later |
 | `apps/android` | Kotlin app, Glance widgets | Later |
 
@@ -41,6 +43,16 @@ cd apps/web && bun install && bun run wasm && bun run dev   # http://127.0.0.1:5
 ```
 
 Sign in with any user id (development stub). Pets are placeholder voxel models until the species packs exist.
+
+## Deploy
+
+vox.pet runs on Cloudflare, set up so it can move (the same image runs on Kubernetes or a VM):
+
+- `apps/edge` is a thin Worker, configured in `cloudflare.config.ts` and deployed with [`cf`](https://developers.cloudflare.com/cf/). It serves the web app's files, passes `/v1` to the server, and pings the server every minute so the reminder pass keeps running.
+- `deploy/Dockerfile` is the server's image. The server runs in a Cloudflare Container behind the Worker's Durable Object `PetServer`. `deploy/start.sh` restores `pet.db` from R2, then runs the server under Litestream, which streams every change back to R2.
+- The `deploy` workflow builds the web app, the Worker and the image, then runs `cf deploy`. It runs on a `v*` tag or by hand. It needs these repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`.
+
+To try the image locally without R2: `docker build -f deploy/Dockerfile -t vox-pet . && docker run -e VOX_PET_LOCAL=1 -p 7710:7710 vox-pet`.
 
 ## Develop
 

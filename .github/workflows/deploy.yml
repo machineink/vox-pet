@@ -1,0 +1,64 @@
+# Deploys vox.pet to Cloudflare with cf (apps/edge/cloudflare.config.ts): the web
+# app, the edge Worker and the server's container image. Runs on a v* tag, or by
+# hand from the Actions tab.
+#
+# Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
+# LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY.
+name: deploy
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install wasm-bindgen-cli matching Cargo.lock
+        run: |
+          v=$(cargo metadata --format-version 1 --locked | python3 -c "import json,sys; print(next(p['version'] for p in json.load(sys.stdin)['packages'] if p['name']=='wasm-bindgen'))")
+          cargo install wasm-bindgen-cli --version "$v" --locked
+      - name: Build the web app
+        working-directory: apps/web
+        run: |
+          bun install --frozen-lockfile
+          bun run wasm
+          bun run build
+      - name: Build the Worker and the container image
+        working-directory: apps/edge
+        env:
+          CF_SEND_TELEMETRY: "false"
+        run: |
+          npm ci
+          npx cf build --mode production
+      - name: Deploy
+        working-directory: apps/edge
+        env:
+          CF_SEND_TELEMETRY: "false"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          LITESTREAM_ACCESS_KEY_ID: ${{ secrets.LITESTREAM_ACCESS_KEY_ID }}
+          LITESTREAM_SECRET_ACCESS_KEY: ${{ secrets.LITESTREAM_SECRET_ACCESS_KEY }}
+        run: |
+          # names only: cf fills the values from the environment above
+          printf 'LITESTREAM_ACCESS_KEY_ID=${LITESTREAM_ACCESS_KEY_ID}\nLITESTREAM_SECRET_ACCESS_KEY=${LITESTREAM_SECRET_ACCESS_KEY}\n' > "$RUNNER_TEMP/secrets.env"
+          npx cf deploy --prebuilt --mode production --secrets-file "$RUNNER_TEMP/secrets.env" \
+            --tag "${GITHUB_REF_NAME}" --message "${GITHUB_SHA}"

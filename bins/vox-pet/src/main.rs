@@ -57,11 +57,26 @@ async fn main() {
         .unwrap_or_else(|e| fail(&format!("{listen}: {e}")));
     eprintln!("vox-pet: listening on http://{listen} ({auth:?} auth, db {db})");
     axum::serve(listener, router(state))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .with_graceful_shutdown(stop_signal())
         .await
         .unwrap_or_else(|e| fail(&e.to_string()));
+}
+
+/// Ctrl-C, or SIGTERM from a container runtime (Litestream passes it on), so
+/// requests in flight finish before the process ends.
+async fn stop_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term =
+            signal(SignalKind::terminate()).unwrap_or_else(|e| fail(&format!("SIGTERM: {e}")));
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
 }
 
 fn fail(msg: &str) -> ! {
