@@ -10,6 +10,8 @@ rust-version.workspace = true
 [features]
 openapi = ["dep:utoipa", "pet-core/openapi"]
 wasm = ["dep:tsify", "dep:wasm-bindgen", "pet-core/wasm"]
+# Swift and Kotlin types and JSON functions, built through crates/pet-ffi.
+uniffi = ["dep:uniffi", "pet-core/uniffi"]
 
 [dependencies]
 pet-core = { path = "../pet-core" }
@@ -18,3 +20,4 @@ serde_json = { workspace = true }
 utoipa = { workspace = true, optional = true }
 tsify = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
+uniffi = { workspace = true, optional = true }

@@ -1,13 +1,19 @@
 //! The vox.pet API's request and response types, shared by the server
 //! (`bins/vox-pet`, which also derives the OpenAPI document from them) and the
-//! web app (TypeScript types through `pet-wasm`). Swift and Kotlin clients
-//! decode the same JSON.
+//! web app (TypeScript types through `pet-wasm`). Swift and Kotlin get the
+//! same types, and read and write the API's JSON with them, through `pet-ffi`.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 use pet_core::{Action, ActionError, Millis, Pet, Species, Status};
 use serde::{Deserialize, Serialize};
+
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!("pet_api");
+
+#[cfg(feature = "uniffi")]
+mod ffi;
 
 /// Pets one person may own during alpha.
 pub const MAX_PETS_PER_OWNER: u32 = 3;
@@ -24,6 +30,7 @@ pub const STARTER_SPECIES: [&str; 3] = ["sprout", "ember", "ripple"];
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum NameState {
     /// Waiting for the moderation agent.
     Pending,
@@ -37,6 +44,7 @@ pub enum NameState {
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ErrorBody {
     /// Stable code, such as `not_found` or `pet_limit`.
     pub error: String,
@@ -61,6 +69,7 @@ pub struct ActionRefused {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PetView {
     /// `urn:vox:pet:<id>`.
     pub urn: String,
@@ -88,6 +97,7 @@ pub struct PetView {
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct SpeciesList {
     /// Every species available to adopt.
     pub species: Vec<Species>,
@@ -97,6 +107,7 @@ pub struct SpeciesList {
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PetList {
     /// Oldest first.
     pub pets: Vec<PetView>,
@@ -106,6 +117,7 @@ pub struct PetList {
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Adopt {
     /// Species pack id, from `/v1/species`.
     pub species: String,
@@ -117,6 +129,7 @@ pub struct Adopt {
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Act {
     /// The action.
     pub action: Action,
@@ -133,6 +146,7 @@ pub const REMINDER_BELOW: u32 = 30_000;
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
 pub enum Platform {
     /// Apple Push Notification service (iOS, watchOS).
     Apns,
@@ -167,6 +181,7 @@ impl Platform {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct Device {
     /// Push service.
     pub platform: Platform,
@@ -246,6 +261,7 @@ impl WebPushSubscription {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PushConfig {
     /// The server's VAPID public key (base64url, uncompressed P-256), the
     /// `applicationServerKey` for `pushManager.subscribe`. Null when this
@@ -257,6 +273,7 @@ pub struct PushConfig {
 /// What a reminder notification carries to the device.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct PushMessage {
     /// Short title, such as "Pip is hungry".
     pub title: String,
@@ -268,6 +285,7 @@ pub struct PushMessage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
 pub struct ReminderPrefs {
     /// Reminders on or off.
     pub enabled: bool,
