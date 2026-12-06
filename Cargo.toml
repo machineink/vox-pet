@@ -22,3 +22,6 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 getrandom = "0.4"
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
+ed25519-dalek = "2"
+base64 = "0.22"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }

@@ -13,6 +13,8 @@ const PROBE_MS = 5 * 1000;
 
 /** The Worker's settings and secrets the container gets as its environment. */
 const CONTAINER_ENV = [
+  "VOX_PET_ISSUER",
+  "VOX_PET_RESOURCE",
   "VOX_PET_R2_BUCKET",
   "VOX_PET_R2_ENDPOINT",
   "LITESTREAM_ACCESS_KEY_ID",

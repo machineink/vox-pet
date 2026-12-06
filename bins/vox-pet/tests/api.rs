@@ -96,14 +96,14 @@ impl Harness {
 
 #[tokio::test]
 async fn health_needs_no_caller() {
-    let h = Harness::new(Auth::Directory);
+    let h = Harness::new(directory());
     let (s, v) = h.call(Method::GET, "/v1/health", None, None).await;
     assert_eq!((s, v), (StatusCode::OK, json!("ok")));
 }
 
 #[tokio::test]
-async fn directory_auth_refuses_until_tokens_exist() {
-    let h = Harness::new(Auth::Directory);
+async fn directory_auth_refuses_the_dev_header() {
+    let h = Harness::new(directory());
     let (s, v) = h.call(Method::GET, "/v1/pets", Some(ALICE), None).await;
     assert_eq!(s, StatusCode::UNAUTHORIZED);
     assert_eq!(v["error"], "unauthorized");
@@ -324,4 +324,16 @@ fn openapi_document_is_up_to_date() {
         committed.trim_end() == generated.trim_end(),
         "api/openapi.json is stale: run `cargo run -p vox-pet -- --openapi > api/openapi.json`"
     );
+}
+
+/// Directory sign-in with no keys: every token is refused.
+fn directory() -> Auth {
+    Auth::Directory(Arc::new(
+        vox_pet::auth::Directory::with_jwks(
+            "https://vox.directory",
+            "https://vox.pet/v1",
+            r#"{"keys":[]}"#,
+        )
+        .unwrap(),
+    ))
 }
