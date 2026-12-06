@@ -1,7 +1,8 @@
 // Builds the vox.pet web app into dist/.
 //
 //   bun run build                 once
-//   bun run dev                   rebuild on change and serve on http://127.0.0.1:5173,
+//   bun run dev                   rebuild on change and serve on http://127.0.0.1:7711 (the
+//                                 redirect address vox.directory has registered for local sign-in),
 //                                 proxying /v1 to the vox-pet server (VOX_PET_API, default
 //                                 http://127.0.0.1:7710; run it with --dev-auth)
 //
@@ -57,7 +58,7 @@ if (process.argv.includes("--serve")) {
   const api = process.env.VOX_PET_API ?? "http://127.0.0.1:7710";
   const server = Bun.serve({
     hostname: "127.0.0.1",
-    port: Number(process.env.PORT ?? 5173),
+    port: Number(process.env.PORT ?? 7711),
     async fetch(req) {
       const url = new URL(req.url);
       if (url.pathname.startsWith("/v1/")) {

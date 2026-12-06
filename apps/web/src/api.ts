@@ -31,10 +31,11 @@ export class Api {
   ) {}
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const auth = await this.session.headers();
     const sent = performance.now();
     const res = await this.fetchFn(this.base + path, {
       method,
-      headers: { ...this.session.headers(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+      headers: { ...auth, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const rtt = performance.now() - sent;

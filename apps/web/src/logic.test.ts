@@ -98,11 +98,11 @@ describe("clock", () => {
 });
 
 describe("session", () => {
-  test("dev ids become user URNs", () => {
+  test("dev ids become user URNs", async () => {
     expect(DevSession.fromId(" john ")?.user).toBe("urn:vox:user:john");
     expect(DevSession.fromId("a b")).toBeUndefined();
     expect(DevSession.fromId("")).toBeUndefined();
-    expect(DevSession.fromId("john")?.headers()).toEqual({ "X-Dev-User": "urn:vox:user:john" });
+    expect(await DevSession.fromId("john")?.headers()).toEqual({ "X-Dev-User": "urn:vox:user:john" });
   });
 });
 
