@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { challenge, DirectorySession, directoryConfig, SignedOut, subject } from "./session";
+import { challenge, DirectorySession, directoryConfig, ISSUER, SignedOut, subject } from "./session";
 
 class Mem implements Storage {
   private m = new Map<string, string>();
@@ -59,7 +59,7 @@ describe("directory sign-in", () => {
     let went = "";
     await DirectorySession.begin(config, pending, (u) => (went = u));
     const auth = new URL(went);
-    expect(auth.origin + auth.pathname).toBe("https://vox.directory/auth/oauth/authorize");
+    expect(auth.origin + auth.pathname).toBe(`${ISSUER}/auth/oauth/authorize`);
     const q = auth.searchParams;
     expect([q.get("client_id"), q.get("redirect_uri"), q.get("scope"), q.get("resource"), q.get("code_challenge_method")]).toEqual([
       "vox-pet",
@@ -105,7 +105,7 @@ describe("directory sign-in", () => {
 
     await again!.signOut();
     expect(kept.getItem("vox-pet.refresh")).toBeNull();
-    expect(d.calls.at(-1)!.url).toBe("https://vox.directory/api/oauth/revoke");
+    expect(d.calls.at(-1)!.url).toBe(`${ISSUER}/api/oauth/revoke`);
     expect(await DirectorySession.restore(config, kept, d.fetchFn)).toBeUndefined();
   });
 

@@ -15,7 +15,7 @@ BIN="${VOX_PET_BIN:-/opt/vox-pet/bin}"
 CONFIG="${VOX_PET_LITESTREAM:-/opt/vox-pet/etc/litestream.yml}"
 DB="$VOX_PET_DATA/pet.db"
 SERVER=("$BIN/vox-pet" --listen "${VOX_PET_LISTEN:-0.0.0.0:7710}" --db "$DB"
-  --issuer "${VOX_PET_ISSUER:-https://vox.directory}" --resource "${VOX_PET_RESOURCE:-https://vox.pet/v1}")
+  --issuer "${VOX_PET_ISSUER:-https://vox.fail}" --resource "${VOX_PET_RESOURCE:-https://vox.pet/v1}")
 
 die() { echo "start: $*" >&2; exit 1; }
 mkdir -p "$VOX_PET_DATA"

@@ -26,9 +26,16 @@ export interface DirectoryConfig {
   scope: string;
 }
 
+/**
+ * The directory's URL, which is also its tokens' `iss`. vox.directory is served
+ * from vox.fail until it gets its own domain; then this one value changes (and
+ * VOX_PET_ISSUER in apps/edge/cloudflare.config.ts), and everyone signs in again.
+ */
+export const ISSUER = "https://vox.fail";
+
 export function directoryConfig(origin: string = location.origin): DirectoryConfig {
   return {
-    issuer: "https://vox.directory",
+    issuer: ISSUER,
     clientId: "vox-pet",
     redirectUri: `${origin}/auth/callback`,
     resource: "https://vox.pet/v1",
