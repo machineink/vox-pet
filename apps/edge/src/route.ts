@@ -31,7 +31,11 @@ export function isApi(path: string): boolean {
  * The visitor's address goes along for the server's logs and limits.
  */
 export function forward(req: Request): Request {
-  const out = new Request(req);
+  // The container's port speaks plain HTTP: an https:// URL there would make
+  // the container fetch try TLS and fail.
+  const url = new URL(req.url);
+  url.protocol = "http:";
+  const out = new Request(url, req);
   out.headers.delete("x-dev-user");
   const ip = req.headers.get("cf-connecting-ip");
   if (ip) out.headers.set("x-forwarded-for", ip);

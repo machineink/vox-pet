@@ -39,13 +39,13 @@ export class PetServer extends DurableObject<Env> {
     try {
       await this.ensureReady();
     } catch (e) {
-      console.error("vox-pet: the server didn't start:", e);
+      console.error("vox-pet: the server didn't start:", String(e), e);
       return Response.json({ error: "unavailable" }, { status: 503, headers: { "retry-after": "30" } });
     }
     try {
       return await this.container().getTcpPort(PORT).fetch(req);
     } catch (e) {
-      console.error("vox-pet: the server can't be reached:", e);
+      console.error("vox-pet: the server can't be reached:", String(e), e);
       return Response.json({ error: "unavailable" }, { status: 502 });
     }
   }
