@@ -1,0 +1,22 @@
+[package]
+name = "vox-pet"
+version = "0.1.0"
+description = "vox.pet API service: pets, care actions and growth, keyed by pet URN."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+pet-core = { path = "../../crates/pet-core", features = ["openapi"] }
+axum = { workspace = true }
+tokio = { workspace = true }
+rusqlite = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+utoipa = { workspace = true }
+getrandom = { workspace = true }
+
+[dev-dependencies]
+tower = { workspace = true }
+http-body-util = { workspace = true }

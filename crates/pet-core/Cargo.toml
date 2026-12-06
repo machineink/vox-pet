@@ -12,12 +12,15 @@ rust-version.workspace = true
 uniffi = ["dep:uniffi"]
 # TypeScript types and wasm ABI, built through crates/pet-wasm.
 wasm = ["dep:tsify", "dep:wasm-bindgen"]
+# OpenAPI schemas, used by bins/vox-pet to generate api/openapi.json.
+openapi = ["dep:utoipa"]
 
 [dependencies]
 serde = { workspace = true }
 uniffi = { workspace = true, optional = true }
 tsify = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true, optional = true }
+utoipa = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
