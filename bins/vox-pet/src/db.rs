@@ -116,7 +116,7 @@ pub fn get_owned(db: &Connection, id: &str, owner: &str) -> rusqlite::Result<Opt
 /// All of `owner`'s pets, oldest first.
 pub fn list_owned(db: &Connection, owner: &str) -> rusqlite::Result<Vec<PetRow>> {
     let mut stmt = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM pets WHERE owner = ?1 ORDER BY adopted_at, id"
+        "SELECT {COLUMNS} FROM pets WHERE owner = ?1 ORDER BY adopted_at, rowid"
     ))?;
     stmt.query_map(params![owner], row)?.collect()
 }
