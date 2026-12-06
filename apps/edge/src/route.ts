@@ -12,6 +12,8 @@ export interface Env {
   SERVER: { idFromName(name: string): unknown; get(id: unknown): Fetcher };
   VOX_PET_ISSUER?: string;
   VOX_PET_RESOURCE?: string;
+  VOX_PET_VAPID_PRIVATE?: string;
+  VOX_PET_VAPID_SUBJECT?: string;
   VOX_PET_R2_BUCKET?: string;
   VOX_PET_R2_ENDPOINT?: string;
   LITESTREAM_ACCESS_KEY_ID?: string;

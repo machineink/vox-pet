@@ -177,6 +177,93 @@ pub struct Device {
 /// Longest device token accepted, in bytes.
 pub const MAX_DEVICE_TOKEN: usize = 4096;
 
+/// A browser's push subscription (`PushSubscription.toJSON()`), which is the
+/// device token of a [`Platform::WebPush`] device, as JSON.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct WebPushSubscription {
+    /// Where the push service takes messages for this browser.
+    pub endpoint: String,
+    /// The browser's keys, base64url.
+    pub keys: WebPushKeys,
+}
+
+/// The keys of a [`WebPushSubscription`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct WebPushKeys {
+    /// The browser's P-256 public key (65 bytes, base64url).
+    pub p256dh: String,
+    /// The shared authentication secret (16 bytes, base64url).
+    pub auth: String,
+}
+
+/// Push services the server sends to. The server makes requests to a
+/// subscription's endpoint, so only the browsers' own push services are allowed.
+pub const WEB_PUSH_HOSTS: &[&str] = &[
+    "fcm.googleapis.com",
+    "updates.push.services.mozilla.com",
+    ".push.services.mozilla.com",
+    ".push.apple.com",
+    ".notify.windows.com",
+];
+
+impl WebPushSubscription {
+    /// Reads a device token and checks its endpoint is an https URL on a
+    /// known push service.
+    pub fn parse(token: &str) -> Result<Self, &'static str> {
+        let sub: WebPushSubscription = serde_json::from_str(token)
+            .map_err(|_| "a web push token is a PushSubscription as JSON")?;
+        let rest = sub
+            .endpoint
+            .strip_prefix("https://")
+            .ok_or("a push endpoint is an https URL")?;
+        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let known = !host.contains(['@', ':'])
+            && WEB_PUSH_HOSTS.iter().any(|h| {
+                if h.starts_with('.') {
+                    host.len() > h.len() && host.ends_with(h)
+                } else {
+                    host == *h
+                }
+            });
+        if !known {
+            return Err("the push endpoint is not a known push service");
+        }
+        let b64url = |s: &str, len: std::ops::RangeInclusive<usize>| {
+            len.contains(&s.len())
+                && s.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'=')
+        };
+        if !b64url(&sub.keys.p256dh, 86..=88) || !b64url(&sub.keys.auth, 22..=24) {
+            return Err("the subscription's keys are malformed");
+        }
+        Ok(sub)
+    }
+}
+
+/// How clients subscribe to reminders.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct PushConfig {
+    /// The server's VAPID public key (base64url, uncompressed P-256), the
+    /// `applicationServerKey` for `pushManager.subscribe`. Null when this
+    /// server does not send web push.
+    #[cfg_attr(feature = "wasm", tsify(type = "string | null"))]
+    pub web_push_key: Option<String>,
+}
+
+/// What a reminder notification carries to the device.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct PushMessage {
+    /// Short title, such as "Pip is hungry".
+    pub title: String,
+    /// The pet to open.
+    pub pet_urn: String,
+}
+
 /// When and whether to send reminders. Times are minutes after local midnight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -267,6 +354,40 @@ pub fn check_name(name: &str) -> Result<String, &'static str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn web_push_subscriptions_go_only_to_push_services() {
+        let sub = |endpoint: &str| {
+            format!(
+                r#"{{"endpoint":"{endpoint}","expirationTime":null,"keys":{{"p256dh":"{}","auth":"{}"}}}}"#,
+                "B".repeat(87),
+                "a".repeat(22)
+            )
+        };
+        for ok in [
+            "https://fcm.googleapis.com/fcm/send/abc",
+            "https://updates.push.services.mozilla.com/wpush/v2/x",
+            "https://web.push.apple.com/QGx",
+            "https://wns2-par02p.notify.windows.com/w/?token=x",
+        ] {
+            assert!(WebPushSubscription::parse(&sub(ok)).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://fcm.googleapis.com/x",
+            "https://evil.example/x",
+            "https://fcm.googleapis.com.evil.example/x",
+            "https://push.apple.com/x",
+            "https://evil.example#.push.apple.com",
+            "https://user@fcm.googleapis.com/x",
+            "https://127.0.0.1/x",
+        ] {
+            assert!(WebPushSubscription::parse(&sub(bad)).is_err(), "{bad}");
+        }
+        assert!(WebPushSubscription::parse("token").is_err());
+        let short =
+            r#"{"endpoint":"https://fcm.googleapis.com/x","keys":{"p256dh":"B","auth":"a"}}"#;
+        assert!(WebPushSubscription::parse(short).is_err());
+    }
+
     use super::*;
 
     #[test]

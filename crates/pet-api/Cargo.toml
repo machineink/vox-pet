@@ -14,6 +14,7 @@ wasm = ["dep:tsify", "dep:wasm-bindgen", "pet-core/wasm"]
 [dependencies]
 pet-core = { path = "../pet-core" }
 serde = { workspace = true }
+serde_json = { workspace = true }
 utoipa = { workspace = true, optional = true }
 tsify = { workspace = true, optional = true }
 wasm-bindgen = { workspace = true, optional = true }

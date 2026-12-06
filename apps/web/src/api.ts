@@ -1,7 +1,7 @@
 // The vox.pet API. Types are generated from the server's Rust types (pet-api)
 // through the wasm build, so a server change that breaks the app breaks the
 // typecheck.
-import type { Action, ActionRefused, PetList, PetView, SpeciesList } from "./rules";
+import type { Action, ActionRefused, Device, PetList, PetView, PushConfig, ReminderPrefs, SpeciesList } from "./rules";
 import type { ServerClock } from "./clock";
 import type { Session } from "./session";
 
@@ -81,5 +81,25 @@ export class Api {
 
   deleteMe(): Promise<void> {
     return this.call("DELETE", "/v1/me");
+  }
+
+  pushConfig(): Promise<PushConfig> {
+    return this.call("GET", "/v1/push");
+  }
+
+  reminders(): Promise<ReminderPrefs> {
+    return this.call("GET", "/v1/me/reminders");
+  }
+
+  setReminders(prefs: ReminderPrefs): Promise<ReminderPrefs> {
+    return this.call("PUT", "/v1/me/reminders", prefs);
+  }
+
+  addDevice(device: Device): Promise<void> {
+    return this.call("POST", "/v1/devices", device);
+  }
+
+  removeDevice(device: Device): Promise<void> {
+    return this.call("DELETE", "/v1/devices", device);
   }
 }

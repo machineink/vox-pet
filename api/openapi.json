@@ -394,6 +394,24 @@
         }
       }
     },
+    "/v1/push": {
+      "get": {
+        "tags": [],
+        "summary": "How to subscribe to reminders on this server.",
+        "operationId": "push_config",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PushConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/species": {
       "get": {
         "tags": [],
@@ -860,6 +878,19 @@
           "fcm",
           "web_push"
         ]
+      },
+      "PushConfig": {
+        "type": "object",
+        "description": "How clients subscribe to reminders.",
+        "properties": {
+          "web_push_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The server's VAPID public key (base64url, uncompressed P-256), the\n`applicationServerKey` for `pushManager.subscribe`. Null when this\nserver does not send web push."
+          }
+        }
       },
       "ReminderPrefs": {
         "type": "object",

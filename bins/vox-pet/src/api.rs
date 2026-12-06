@@ -31,6 +31,7 @@ pub fn router(state: Arc<State>) -> axum::Router {
         .route("/v1/me", axum::routing::delete(delete_me))
         .route("/v1/me/reminders", get(get_reminders).put(put_reminders))
         .route("/v1/devices", post(add_device).delete(remove_device))
+        .route("/v1/push", get(push_config))
         .with_state(state)
 }
 
@@ -53,7 +54,8 @@ pub fn router(state: Arc<State>) -> axum::Router {
         get_reminders,
         put_reminders,
         add_device,
-        remove_device
+        remove_device,
+        push_config
     ),
     components(schemas(ErrorBody, ActionRefused))
 )]
@@ -347,7 +349,19 @@ fn check_device(device: &Device) -> Result<(), ApiError> {
             format!("a device token is 1 to {MAX_DEVICE_TOKEN} bytes"),
         ));
     }
+    if device.platform == Platform::WebPush {
+        WebPushSubscription::parse(&device.token)
+            .map_err(|e| ApiError::bad_request("bad_device", e))?;
+    }
     Ok(())
+}
+
+/// How to subscribe to reminders on this server.
+#[utoipa::path(get, path = "/v1/push", responses((status = 200, body = PushConfig)))]
+async fn push_config(AxState(state): AxState<Arc<State>>) -> Json<PushConfig> {
+    Json(PushConfig {
+        web_push_key: state.web_push_key.get().cloned(),
+    })
 }
 
 /// Registers a device for reminders. Registering is consent to reminders on it.

@@ -10,7 +10,8 @@
 //   npm run deploy           builds deploy/Dockerfile (needs Docker), pushes, deploys
 //
 // Secrets (set once with `cf deploy --secrets-file`, or the dashboard):
-// LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY.
+// LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY; VOX_PET_VAPID_PRIVATE (web push), which the
+// deploy workflow makes on its first run.
 import { bindings, defineConfig, defineContainer, defineWorker, exports, triggers } from "cf/config";
 
 const server = defineContainer({
@@ -41,6 +42,9 @@ export default defineConfig({
       VOX_PET_RESOURCE: bindings.text("https://vox.pet/v1"),
       VOX_PET_R2_BUCKET: bindings.text("vox-pet-data"),
       VOX_PET_R2_ENDPOINT: bindings.text("https://428c739b016a3b9acc55d38057a0d5ed.r2.cloudflarestorage.com"),
+      VOX_PET_VAPID_SUBJECT: bindings.text("https://vox.pet"),
+      // web push's private key, made once by the deploy workflow and kept as a Worker secret
+      VOX_PET_VAPID_PRIVATE: bindings.secret(),
       LITESTREAM_ACCESS_KEY_ID: bindings.secret(),
       LITESTREAM_SECRET_ACCESS_KEY: bindings.secret(),
     },

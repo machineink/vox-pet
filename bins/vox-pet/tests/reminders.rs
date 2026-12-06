@@ -261,7 +261,7 @@ async fn devices_can_be_removed_and_gone_devices_are_forgotten() {
     )
     .await;
     let a = json!({"platform": "fcm", "token": "a"});
-    let b = json!({"platform": "web_push", "token": "b"});
+    let b = json!({"platform": "apns", "token": "b"});
     w.call(Method::POST, "/v1/devices", a.clone()).await;
     w.call(Method::POST, "/v1/devices", b.clone()).await;
     assert_eq!(

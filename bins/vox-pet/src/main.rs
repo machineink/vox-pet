@@ -6,6 +6,11 @@
 //! * `--resource` this API's resource URL, the tokens' audience (default `https://vox.pet/v1`)
 //! * `--dev-auth` trust the `X-Dev-User` header instead. Only on a loopback address.
 //! * `--openapi` print the OpenAPI document and exit.
+//! * `--vapid-keygen` print a new web push (VAPID) private key and exit.
+//!
+//! Environment: `VOX_PET_VAPID_PRIVATE` (from `--vapid-keygen`) turns on web
+//! push; `VOX_PET_VAPID_SUBJECT` is the contact push services see (default
+//! `https://vox.pet`).
 
 use std::net::SocketAddr;
 
@@ -22,6 +27,11 @@ async fn main() {
             .position(|a| a == k)
             .and_then(|i| args.get(i + 1).cloned())
     };
+
+    if flag("--vapid-keygen") {
+        println!("{}", vox_pet::push::Vapid::generate());
+        return;
+    }
 
     if flag("--openapi") {
         println!(
@@ -56,10 +66,22 @@ async fn main() {
     let state = State::open(&db, system_clock(), auth.clone())
         .unwrap_or_else(|e| fail(&format!("{db}: {e}")));
 
-    // Reminders are written to the log until push-service keys are configured.
+    // Web push when a VAPID key is set; other platforms are logged until their keys exist.
+    let vapid = std::env::var("VOX_PET_VAPID_PRIVATE")
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+        .map(|k| {
+            let subject =
+                std::env::var("VOX_PET_VAPID_SUBJECT").unwrap_or_else(|_| "https://vox.pet".into());
+            vox_pet::push::Vapid::new(&k, &subject)
+                .unwrap_or_else(|e| fail(&format!("VOX_PET_VAPID_PRIVATE: {e}")))
+        });
+    if let Some(v) = &vapid {
+        let _ = state.web_push_key.set(v.public_key.clone());
+    }
     tokio::spawn(vox_pet::reminders::run(
         state.clone(),
-        vox_pet::reminders::LogNotifier,
+        vox_pet::push::PushNotifier::new(vapid),
     ));
 
     let listener = tokio::net::TcpListener::bind(listen)
