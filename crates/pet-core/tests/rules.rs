@@ -10,7 +10,7 @@ fn species() -> Species {
 fn hatched() -> Pet {
     let s = species();
     Pet {
-        growth: s.stage_growth[0],
+        growth: s.stage_growth.egg,
         ..Pet::adopt(T0)
     }
 }
@@ -28,11 +28,11 @@ fn adopted_pet_is_a_full_egg() {
 fn eggs_do_not_decay_and_hatch_on_time() {
     let s = species();
     let p = Pet::adopt(T0);
-    let before = p.status(&s, T0 + s.stage_growth[0] - 1);
+    let before = p.status(&s, T0 + s.stage_growth.egg - 1);
     assert_eq!(before.stage, Stage::Egg);
     assert_eq!(before.stats, Stats::splat(STAT_MAX));
 
-    let hatch = T0 + s.stage_growth[0];
+    let hatch = T0 + s.stage_growth.egg;
     assert_eq!(p.status(&s, hatch).stage, Stage::Baby);
     // Decay starts at hatch, not at adoption.
     let later = p.status(&s, hatch + HOUR);
@@ -187,7 +187,7 @@ fn care_wakes_a_dormant_pet_and_growth_resumes() {
 #[test]
 fn a_cared_for_pet_reaches_adult() {
     let s = species();
-    let total: Millis = s.stage_growth.iter().sum();
+    let total: Millis = s.stage_growth.total();
     let mut p = Pet::adopt(T0);
     let mut t = T0;
     // Care every 4 hours with whatever is ready.
@@ -213,7 +213,7 @@ fn stages_follow_growth_thresholds() {
     let s = species();
     let mut edge: Millis = 0;
     let stages = [Stage::Egg, Stage::Baby, Stage::Child, Stage::Teen];
-    for (i, step) in s.stage_growth.iter().enumerate() {
+    for (i, step) in s.stage_growth.as_array().iter().enumerate() {
         assert_eq!(s.stage_for(edge), stages[i]);
         edge += step;
         assert_eq!(s.stage_for(edge - 1), stages[i]);
@@ -237,7 +237,7 @@ fn next_below_finds_the_first_crossing() {
     let egg = Pet::adopt(T0);
     assert_eq!(
         egg.next_below(&s, 30_000, T0).unwrap(),
-        t + s.stage_growth[0]
+        t + s.stage_growth.egg
     );
 
     // Nothing to report when every stat is already below.

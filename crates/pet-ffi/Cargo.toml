@@ -1,0 +1,15 @@
+[package]
+name = "pet-ffi"
+version = "0.1.0"
+description = "Native library of pet-core for Swift (iOS, watchOS) and Kotlin (Android), via UniFFI."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "lib"]
+name = "pet_ffi"
+
+[dependencies]
+pet-core = { path = "../pet-core", features = ["uniffi"] }

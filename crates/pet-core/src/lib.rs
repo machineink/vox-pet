@@ -30,6 +30,12 @@
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "uniffi")]
+uniffi::setup_scaffolding!("pet_core");
+
+#[cfg(feature = "uniffi")]
+mod ffi;
+
 /// Unix epoch milliseconds.
 pub type Millis = i64;
 
@@ -54,6 +60,8 @@ pub const HAPPY_AT: u32 = 70_000;
 /// A care stat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub enum Stat {
     /// How fed the pet is.
     Food,
@@ -81,6 +89,8 @@ impl Stat {
 
 /// One value per [`Stat`], in milli-points (or milli-points per hour for rates).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub struct Stats {
     /// See [`Stat::Food`].
     pub food: u32,
@@ -137,6 +147,8 @@ impl Stats {
 /// A growth stage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub enum Stage {
     /// Not hatched. Stats do not decay; only [`Action::Pet`] is available.
     Egg,
@@ -153,6 +165,8 @@ pub enum Stage {
 /// How the pet feels right now. Derived, never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub enum Mood {
     /// Every stat at or above [`HAPPY_AT`].
     Happy,
@@ -168,6 +182,8 @@ pub enum Mood {
 /// A care action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Enum))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub enum Action {
     /// Raises food.
     Feed,
@@ -190,20 +206,12 @@ impl Action {
         Action::Rest,
         Action::Pet,
     ];
-
-    const fn index(self) -> usize {
-        match self {
-            Action::Feed => 0,
-            Action::Play => 1,
-            Action::Clean => 2,
-            Action::Rest => 3,
-            Action::Pet => 4,
-        }
-    }
 }
 
 /// What an action does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub struct Effect {
     /// Change to each stat, in milli-points. Results are clamped to `0..=STAT_MAX`.
     pub food: i32,
@@ -230,20 +238,126 @@ impl Effect {
     }
 }
 
+/// Growth time needed to leave each stage before [`Stage::Adult`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct StageGrowth {
+    /// Time to hatch.
+    pub egg: Millis,
+    /// Time as a baby.
+    pub baby: Millis,
+    /// Time as a child.
+    pub child: Millis,
+    /// Time as a teen.
+    pub teen: Millis,
+}
+
+impl StageGrowth {
+    /// The steps in stage order.
+    pub const fn as_array(&self) -> [Millis; 4] {
+        [self.egg, self.baby, self.child, self.teen]
+    }
+
+    /// Growth needed to become an adult.
+    pub fn total(&self) -> Millis {
+        self.as_array().iter().fold(0, |a, b| a.saturating_add(*b))
+    }
+}
+
+/// One [`Effect`] per [`Action`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct Effects {
+    /// See [`Action::Feed`].
+    pub feed: Effect,
+    /// See [`Action::Play`].
+    pub play: Effect,
+    /// See [`Action::Clean`].
+    pub clean: Effect,
+    /// See [`Action::Rest`].
+    pub rest: Effect,
+    /// See [`Action::Pet`].
+    pub pet: Effect,
+}
+
+impl Effects {
+    /// The effect of one action.
+    pub const fn get(&self, action: Action) -> &Effect {
+        match action {
+            Action::Feed => &self.feed,
+            Action::Play => &self.play,
+            Action::Clean => &self.clean,
+            Action::Rest => &self.rest,
+            Action::Pet => &self.pet,
+        }
+    }
+}
+
+/// When each [`Action`] was last applied, if ever.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct LastActions {
+    /// See [`Action::Feed`].
+    #[cfg_attr(feature = "wasm", tsify(type = "Millis | null"))]
+    pub feed: Option<Millis>,
+    /// See [`Action::Play`].
+    #[cfg_attr(feature = "wasm", tsify(type = "Millis | null"))]
+    pub play: Option<Millis>,
+    /// See [`Action::Clean`].
+    #[cfg_attr(feature = "wasm", tsify(type = "Millis | null"))]
+    pub clean: Option<Millis>,
+    /// See [`Action::Rest`].
+    #[cfg_attr(feature = "wasm", tsify(type = "Millis | null"))]
+    pub rest: Option<Millis>,
+    /// See [`Action::Pet`].
+    #[cfg_attr(feature = "wasm", tsify(type = "Millis | null"))]
+    pub pet: Option<Millis>,
+}
+
+impl LastActions {
+    /// When an action was last applied.
+    pub const fn get(&self, action: Action) -> Option<Millis> {
+        match action {
+            Action::Feed => self.feed,
+            Action::Play => self.play,
+            Action::Clean => self.clean,
+            Action::Rest => self.rest,
+            Action::Pet => self.pet,
+        }
+    }
+
+    /// Records when an action was applied.
+    pub fn set(&mut self, action: Action, at: Option<Millis>) {
+        let slot = match action {
+            Action::Feed => &mut self.feed,
+            Action::Play => &mut self.play,
+            Action::Clean => &mut self.clean,
+            Action::Rest => &mut self.rest,
+            Action::Pet => &mut self.pet,
+        };
+        *slot = at;
+    }
+}
+
 /// The rules that differ between species. Shipped with each species pack.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub struct Species {
     /// Pack id of the species.
     pub id: String,
     /// Milli-points lost per hour, per stat. Zero means the stat never decays.
     pub decay_per_hour: Stats,
-    /// Growth time needed to leave Egg, Baby, Child and Teen, in that order.
-    /// Growth only accrues while the pet is not dormant.
-    pub stage_growth: [Millis; 4],
+    /// Growth time needed to leave each stage. Growth only accrues while the
+    /// pet is not dormant.
+    pub stage_growth: StageGrowth,
     /// How long food and happiness must both be empty before the pet goes dormant.
     pub dormant_after: Millis,
-    /// Effects of [`Action::ALL`], in the same order.
-    pub effects: [Effect; 5],
+    /// What each action does.
+    pub effects: Effects,
 }
 
 impl Species {
@@ -259,11 +373,15 @@ impl Species {
                 hygiene: 2_500,
                 happiness: 3_500,
             },
-            stage_growth: [12 * HOUR, 3 * 24 * HOUR, 7 * 24 * HOUR, 18 * 24 * HOUR],
+            stage_growth: StageGrowth {
+                egg: 12 * HOUR,
+                baby: 3 * 24 * HOUR,
+                child: 7 * 24 * HOUR,
+                teen: 18 * 24 * HOUR,
+            },
             dormant_after: 24 * HOUR,
-            effects: [
-                // Feed
-                Effect {
+            effects: Effects {
+                feed: Effect {
                     food: 35_000,
                     energy: 0,
                     hygiene: -2_000,
@@ -271,8 +389,7 @@ impl Species {
                     bond: 500,
                     cooldown: HOUR,
                 },
-                // Play
-                Effect {
+                play: Effect {
                     food: -5_000,
                     energy: -10_000,
                     hygiene: -5_000,
@@ -280,8 +397,7 @@ impl Species {
                     bond: 1_500,
                     cooldown: 30 * MINUTE,
                 },
-                // Clean
-                Effect {
+                clean: Effect {
                     food: 0,
                     energy: 0,
                     hygiene: 50_000,
@@ -289,8 +405,7 @@ impl Species {
                     bond: 300,
                     cooldown: 2 * HOUR,
                 },
-                // Rest
-                Effect {
+                rest: Effect {
                     food: 0,
                     energy: 50_000,
                     hygiene: 0,
@@ -298,8 +413,7 @@ impl Species {
                     bond: 200,
                     cooldown: 3 * HOUR,
                 },
-                // Pet
-                Effect {
+                pet: Effect {
                     food: 0,
                     energy: 0,
                     hygiene: 0,
@@ -307,19 +421,19 @@ impl Species {
                     bond: 1_000,
                     cooldown: 5 * MINUTE,
                 },
-            ],
+            },
         }
     }
 
     /// The effect of an action for this species.
     pub const fn effect(&self, action: Action) -> &Effect {
-        &self.effects[action.index()]
+        self.effects.get(action)
     }
 
     /// The stage reached after this much growth.
     pub fn stage_for(&self, growth: Millis) -> Stage {
         let mut needed: Millis = 0;
-        for (i, step) in self.stage_growth.iter().enumerate() {
+        for (i, step) in self.stage_growth.as_array().iter().enumerate() {
             needed = needed.saturating_add(*step);
             if growth < needed {
                 return [Stage::Egg, Stage::Baby, Stage::Child, Stage::Teen][i];
@@ -329,12 +443,14 @@ impl Species {
     }
 
     fn hatch_growth(&self) -> Millis {
-        self.stage_growth[0]
+        self.stage_growth.egg
     }
 }
 
 /// A stored pet snapshot.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub struct Pet {
     /// Stats at `updated_at`.
     pub stats: Stats,
@@ -343,9 +459,10 @@ pub struct Pet {
     /// Bond with the owner, in milli-points. Never decays.
     pub bond: u32,
     /// When food and happiness were both first empty, if they still are.
+    #[cfg_attr(feature = "wasm", tsify(type = "Millis | null"))]
     pub neglected_since: Option<Millis>,
-    /// When each action in [`Action::ALL`] was last applied.
-    pub last_action: [Option<Millis>; 5],
+    /// When each action was last applied.
+    pub last_action: LastActions,
     /// Time of this snapshot.
     pub updated_at: Millis,
 }
@@ -353,6 +470,8 @@ pub struct Pet {
 /// Why an action was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", tag = "reason")]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Error))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub enum ActionError {
     /// The action is still cooling down.
     Cooldown {
@@ -381,6 +500,8 @@ impl std::error::Error for ActionError {}
 
 /// A pet as it is at some moment: what clients show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "uniffi", derive(uniffi::Record))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub struct Status {
     /// Current stats.
     pub stats: Stats,
@@ -400,7 +521,7 @@ impl Pet {
             growth: 0,
             bond: 0,
             neglected_since: None,
-            last_action: [None; 5],
+            last_action: LastActions::default(),
             updated_at: now,
         }
     }
@@ -466,7 +587,9 @@ impl Pet {
 
     /// When `action` can next be used, given the snapshot. `None` means now.
     pub fn ready_at(&self, species: &Species, action: Action) -> Option<Millis> {
-        self.last_action[action.index()].map(|t| t.saturating_add(species.effect(action).cooldown))
+        self.last_action
+            .get(action)
+            .map(|t| t.saturating_add(species.effect(action).cooldown))
     }
 
     /// Applies a care action at `now` and returns the new snapshot.
@@ -500,7 +623,7 @@ impl Pet {
         if p.stats.food > 0 || p.stats.happiness > 0 {
             p.neglected_since = None;
         }
-        p.last_action[action.index()] = Some(now);
+        p.last_action.set(action, Some(now));
         Ok(p)
     }
 
