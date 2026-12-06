@@ -67,3 +67,31 @@ jobs:
       - run: bun run typecheck
       - run: bun test
       - run: bun run build
+
+  edge:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/edge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  # The server's container image builds (the deploy builds and pushes the same one).
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/Dockerfile -t vox-pet:ci .
+      - name: The image starts and answers
+        run: |
+          docker run -d --name vp -e VOX_PET_LOCAL=1 -p 7710:7710 vox-pet:ci
+          for i in $(seq 1 20); do curl -fsS localhost:7710/v1/health && break; sleep 1; done
+          curl -fsS localhost:7710/v1/health
+          docker stop -t 10 vp
+          test "$(docker inspect vp --format '{{.State.ExitCode}}')" = 0 || { docker logs vp; exit 1; }

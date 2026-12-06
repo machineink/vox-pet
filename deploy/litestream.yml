@@ -1,0 +1,20 @@
+# Litestream for vox-pet: pet.db is streamed to R2 as it changes, and start.sh
+# restores it when the container starts. Filled in from the environment:
+#   VOX_PET_DATA                         the data folder (/var/lib/vox-pet)
+#   VOX_PET_R2_BUCKET, VOX_PET_R2_PREFIX  where in R2 (vox-pet-data, vox-pet)
+#   VOX_PET_R2_ENDPOINT                  https://<account id>.r2.cloudflarestorage.com
+#   LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY  an R2 token for that bucket only
+
+dbs:
+  - path: ${VOX_PET_DATA}/pet.db
+    replica:
+      url: s3://${VOX_PET_R2_BUCKET}/${VOX_PET_R2_PREFIX}/pet.db
+      endpoint: ${VOX_PET_R2_ENDPOINT}
+
+# A full copy each day, and a week of history to restore from.
+snapshot:
+  interval: 24h
+  retention: 168h
+
+# On SIGTERM the server stops first (it is Litestream's child), then this last sync.
+shutdown-sync-timeout: 30s
