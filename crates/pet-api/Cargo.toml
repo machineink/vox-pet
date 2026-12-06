@@ -1,0 +1,19 @@
+[package]
+name = "pet-api"
+version = "0.1.0"
+description = "vox.pet API request and response types, shared by the server and the clients."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[features]
+openapi = ["dep:utoipa", "pet-core/openapi"]
+wasm = ["dep:tsify", "dep:wasm-bindgen", "pet-core/wasm"]
+
+[dependencies]
+pet-core = { path = "../pet-core" }
+serde = { workspace = true }
+utoipa = { workspace = true, optional = true }
+tsify = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }

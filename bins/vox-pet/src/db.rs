@@ -1,9 +1,9 @@
 //! Storage. Pets keep their latest [`pet_core::Pet`] snapshot as JSON; reads
 //! project it with the server clock and never write.
 
+pub use pet_api::NameState;
 use pet_core::{Action, Millis, Pet};
 use rusqlite::{Connection, OptionalExtension, params};
-use serde::{Deserialize, Serialize};
 
 /// How long the action log keeps entries.
 pub const ACTION_LOG_DAYS: i64 = 90;
@@ -31,37 +31,6 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
          );
          CREATE INDEX IF NOT EXISTS pet_actions_pet ON pet_actions(pet_id, at);",
     )
-}
-
-/// Where a pet's name is in moderation. Names are private to the owner until
-/// approved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum NameState {
-    /// Waiting for the moderation agent.
-    Pending,
-    /// Approved: may be shown publicly.
-    Approved,
-    /// Rejected: shown to the owner with a prompt to rename.
-    Rejected,
-}
-
-impl NameState {
-    fn as_str(self) -> &'static str {
-        match self {
-            NameState::Pending => "pending",
-            NameState::Approved => "approved",
-            NameState::Rejected => "rejected",
-        }
-    }
-
-    fn parse(s: &str) -> NameState {
-        match s {
-            "approved" => NameState::Approved,
-            "rejected" => NameState::Rejected,
-            _ => NameState::Pending,
-        }
-    }
 }
 
 /// A stored pet.
