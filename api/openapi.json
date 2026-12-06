@@ -1,0 +1,848 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "vox.pet API",
+    "description": "Pets, care actions and growth. Rules are pet-core's; times are Unix milliseconds.",
+    "license": {
+      "name": "LicenseRef-Proprietary",
+      "identifier": "LicenseRef-Proprietary"
+    },
+    "version": "1"
+  },
+  "paths": {
+    "/v1/health": {
+      "get": {
+        "tags": [],
+        "summary": "Liveness check.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "Up",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me": {
+      "delete": {
+        "tags": [],
+        "summary": "Deletes everything vox.pet stores about the caller (account deletion,\nGDPR erasure). Called by the apps and by vox.directory when an account\nis deleted.",
+        "operationId": "delete_me",
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pets": {
+      "get": {
+        "tags": [],
+        "summary": "Lists the caller's pets.",
+        "operationId": "list_pets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PetList"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [],
+        "summary": "Adopts a new egg.",
+        "operationId": "adopt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Adopt"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PetView"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Pet limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pets/{id}": {
+      "get": {
+        "tags": [],
+        "summary": "Reads one of the caller's pets.",
+        "operationId": "get_pet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PetView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/pets/{id}/actions": {
+      "post": {
+        "tags": [],
+        "summary": "Applies a care action at server time.",
+        "operationId": "act",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Pet id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Act"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PetView"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Refused: cooldown, not available at this stage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionRefused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/species": {
+      "get": {
+        "tags": [],
+        "summary": "Species available to adopt, with the rules clients need to predict.",
+        "operationId": "list_species",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeciesList"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Act": {
+        "type": "object",
+        "description": "A care action request.",
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/Action",
+            "description": "The action."
+          }
+        }
+      },
+      "Action": {
+        "type": "string",
+        "description": "A care action.",
+        "enum": [
+          "feed",
+          "play",
+          "clean",
+          "rest",
+          "pet"
+        ]
+      },
+      "ActionError": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The action is still cooling down.",
+            "required": [
+              "ready_at",
+              "reason"
+            ],
+            "properties": {
+              "ready_at": {
+                "$ref": "#/components/schemas/i64",
+                "description": "When the action can be used again."
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "cooldown"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The action is not available at this stage (an egg can only be petted).",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "not_available"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`now` is before the snapshot. Usually a client clock behind the server's.",
+            "required": [
+              "reason"
+            ],
+            "properties": {
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "before_snapshot"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "Why an action was refused."
+      },
+      "ActionRefused": {
+        "type": "object",
+        "description": "Body of a 409 when a care action is refused.",
+        "required": [
+          "error",
+          "refused",
+          "pet"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Always `action_refused`."
+          },
+          "pet": {
+            "$ref": "#/components/schemas/PetView",
+            "description": "The pet now, so the client can correct its prediction."
+          },
+          "refused": {
+            "$ref": "#/components/schemas/ActionError",
+            "description": "Why, as pet-core decided."
+          }
+        }
+      },
+      "Adopt": {
+        "type": "object",
+        "description": "Adoption request.",
+        "required": [
+          "species",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1 to 24 characters. Private until the moderation agent approves it."
+          },
+          "species": {
+            "type": "string",
+            "description": "Species pack id, from `/v1/species`."
+          }
+        }
+      },
+      "Effect": {
+        "type": "object",
+        "description": "What an action does.",
+        "required": [
+          "food",
+          "energy",
+          "hygiene",
+          "happiness",
+          "bond",
+          "cooldown"
+        ],
+        "properties": {
+          "bond": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Bond gained, in milli-points.",
+            "minimum": 0
+          },
+          "cooldown": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Time before the same action can be used again."
+          },
+          "energy": {
+            "type": "integer",
+            "format": "int32",
+            "description": "See `food`."
+          },
+          "food": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Change to each stat, in milli-points. Results are clamped to `0..=STAT_MAX`."
+          },
+          "happiness": {
+            "type": "integer",
+            "format": "int32",
+            "description": "See `food`."
+          },
+          "hygiene": {
+            "type": "integer",
+            "format": "int32",
+            "description": "See `food`."
+          }
+        }
+      },
+      "Effects": {
+        "type": "object",
+        "description": "One [`Effect`] per [`Action`].",
+        "required": [
+          "feed",
+          "play",
+          "clean",
+          "rest",
+          "pet"
+        ],
+        "properties": {
+          "clean": {
+            "$ref": "#/components/schemas/Effect",
+            "description": "See [`Action::Clean`]."
+          },
+          "feed": {
+            "$ref": "#/components/schemas/Effect",
+            "description": "See [`Action::Feed`]."
+          },
+          "pet": {
+            "$ref": "#/components/schemas/Effect",
+            "description": "See [`Action::Pet`]."
+          },
+          "play": {
+            "$ref": "#/components/schemas/Effect",
+            "description": "See [`Action::Play`]."
+          },
+          "rest": {
+            "$ref": "#/components/schemas/Effect",
+            "description": "See [`Action::Rest`]."
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "description": "Body of an error response.",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Stable code, such as `not_found` or `pet_limit`."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable detail."
+          }
+        }
+      },
+      "LastActions": {
+        "type": "object",
+        "description": "When each [`Action`] was last applied, if ever.",
+        "properties": {
+          "clean": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "See [`Action::Clean`]."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "See [`Action::Feed`]."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pet": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "See [`Action::Pet`]."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "play": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "See [`Action::Play`]."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rest": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "See [`Action::Rest`]."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Mood": {
+        "type": "string",
+        "description": "How the pet feels right now. Derived, never stored.",
+        "enum": [
+          "happy",
+          "content",
+          "sad",
+          "dormant"
+        ]
+      },
+      "NameState": {
+        "type": "string",
+        "description": "Where a pet's name is in moderation. Names are private to the owner until\napproved.",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected"
+        ]
+      },
+      "Pet": {
+        "type": "object",
+        "description": "A stored pet snapshot.",
+        "required": [
+          "stats",
+          "growth",
+          "bond",
+          "last_action",
+          "updated_at"
+        ],
+        "properties": {
+          "bond": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Bond with the owner, in milli-points. Never decays.",
+            "minimum": 0
+          },
+          "growth": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Growth accrued by `updated_at`."
+          },
+          "last_action": {
+            "$ref": "#/components/schemas/LastActions",
+            "description": "When each action was last applied."
+          },
+          "neglected_since": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/i64",
+                "description": "When food and happiness were both first empty, if they still are."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stats": {
+            "$ref": "#/components/schemas/Stats",
+            "description": "Stats at `updated_at`."
+          },
+          "updated_at": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Time of this snapshot."
+          }
+        }
+      },
+      "PetList": {
+        "type": "object",
+        "description": "The caller's pets.",
+        "required": [
+          "pets"
+        ],
+        "properties": {
+          "pets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PetView"
+            },
+            "description": "Oldest first."
+          }
+        }
+      },
+      "PetView": {
+        "type": "object",
+        "description": "A pet as the API returns it.",
+        "required": [
+          "urn",
+          "id",
+          "name",
+          "name_state",
+          "species",
+          "adopted_at",
+          "snapshot",
+          "status",
+          "server_time"
+        ],
+        "properties": {
+          "adopted_at": {
+            "$ref": "#/components/schemas/i64",
+            "description": "When it was adopted."
+          },
+          "id": {
+            "type": "string",
+            "description": "Id used in paths."
+          },
+          "name": {
+            "type": "string",
+            "description": "The owner's name for the pet."
+          },
+          "name_state": {
+            "$ref": "#/components/schemas/NameState",
+            "description": "Moderation state of the name."
+          },
+          "server_time": {
+            "$ref": "#/components/schemas/i64",
+            "description": "The server's clock when this was produced. Clients use it to correct\ntheir own clock offset."
+          },
+          "snapshot": {
+            "$ref": "#/components/schemas/Pet",
+            "description": "The stored snapshot. Clients project it with pet-core to animate\nbetween requests."
+          },
+          "species": {
+            "type": "string",
+            "description": "Species pack id."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status",
+            "description": "The pet at `server_time`."
+          },
+          "urn": {
+            "type": "string",
+            "description": "`urn:vox:pet:<id>`."
+          }
+        }
+      },
+      "Species": {
+        "type": "object",
+        "description": "The rules that differ between species. Shipped with each species pack.",
+        "required": [
+          "id",
+          "decay_per_hour",
+          "stage_growth",
+          "dormant_after",
+          "effects"
+        ],
+        "properties": {
+          "decay_per_hour": {
+            "$ref": "#/components/schemas/Stats",
+            "description": "Milli-points lost per hour, per stat. Zero means the stat never decays."
+          },
+          "dormant_after": {
+            "$ref": "#/components/schemas/i64",
+            "description": "How long food and happiness must both be empty before the pet goes dormant."
+          },
+          "effects": {
+            "$ref": "#/components/schemas/Effects",
+            "description": "What each action does."
+          },
+          "id": {
+            "type": "string",
+            "description": "Pack id of the species."
+          },
+          "stage_growth": {
+            "$ref": "#/components/schemas/StageGrowth",
+            "description": "Growth time needed to leave each stage. Growth only accrues while the\npet is not dormant."
+          }
+        }
+      },
+      "SpeciesList": {
+        "type": "object",
+        "description": "A species and its rules.",
+        "required": [
+          "species"
+        ],
+        "properties": {
+          "species": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Species"
+            },
+            "description": "Every species available to adopt."
+          }
+        }
+      },
+      "Stage": {
+        "type": "string",
+        "description": "A growth stage.",
+        "enum": [
+          "egg",
+          "baby",
+          "child",
+          "teen",
+          "adult"
+        ]
+      },
+      "StageGrowth": {
+        "type": "object",
+        "description": "Growth time needed to leave each stage before [`Stage::Adult`].",
+        "required": [
+          "egg",
+          "baby",
+          "child",
+          "teen"
+        ],
+        "properties": {
+          "baby": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Time as a baby."
+          },
+          "child": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Time as a child."
+          },
+          "egg": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Time to hatch."
+          },
+          "teen": {
+            "$ref": "#/components/schemas/i64",
+            "description": "Time as a teen."
+          }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "description": "One value per [`Stat`], in milli-points (or milli-points per hour for rates).",
+        "required": [
+          "food",
+          "energy",
+          "hygiene",
+          "happiness"
+        ],
+        "properties": {
+          "energy": {
+            "type": "integer",
+            "format": "int32",
+            "description": "See [`Stat::Energy`].",
+            "minimum": 0
+          },
+          "food": {
+            "type": "integer",
+            "format": "int32",
+            "description": "See [`Stat::Food`].",
+            "minimum": 0
+          },
+          "happiness": {
+            "type": "integer",
+            "format": "int32",
+            "description": "See [`Stat::Happiness`].",
+            "minimum": 0
+          },
+          "hygiene": {
+            "type": "integer",
+            "format": "int32",
+            "description": "See [`Stat::Hygiene`].",
+            "minimum": 0
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "description": "A pet as it is at some moment: what clients show.",
+        "required": [
+          "stats",
+          "stage",
+          "mood",
+          "bond"
+        ],
+        "properties": {
+          "bond": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Current bond.",
+            "minimum": 0
+          },
+          "mood": {
+            "$ref": "#/components/schemas/Mood",
+            "description": "Current mood."
+          },
+          "stage": {
+            "$ref": "#/components/schemas/Stage",
+            "description": "Current stage."
+          },
+          "stats": {
+            "$ref": "#/components/schemas/Stats",
+            "description": "Current stats."
+          }
+        }
+      },
+      "i64": {
+        "type": "integer",
+        "format": "int64"
+      }
+    }
+  }
+}

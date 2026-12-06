@@ -11,8 +11,8 @@ Plan: https://claude.ai/artifact/GsgEpAShMNs5a7b4NdYTqi
 | `crates/pet-ffi` | Native library of `pet-core` for Swift (iOS, watchOS) and Kotlin (Android), via UniFFI | Started |
 | `crates/pet-wasm` | WebAssembly build of `pet-core` with TypeScript types for the web app | Started |
 | `crates/uniffi-bindgen` | Pinned UniFFI generator | Started |
-| `bins/vox-pet` | API service (Rust/Axum, SQLite + Litestream) | Next |
-| `api/openapi.yaml` | One API spec; clients for TypeScript, Swift and Kotlin are generated from it | Next |
+| `bins/vox-pet` | API service (Rust/Axum, SQLite), same stack as vox-directory | Started |
+| `api/openapi.json` | API spec, generated from the server's Rust types (`pet-core` included); app clients are generated from it | Started |
 | `apps/web` | React + three.js SPA and PWA | Later |
 | `apps/apple` | Swift app for iOS and watchOS, widgets, Live Activities | Later |
 | `apps/android` | Kotlin app, Glance widgets | Later |
@@ -21,6 +21,16 @@ Plan: https://claude.ai/artifact/GsgEpAShMNs5a7b4NdYTqi
 
 Anything that decides how a pet behaves lives in `pet-core`. Apps only render and call it.
 The server is the authority; clients run the same rules to predict, then accept the server's snapshot.
+
+## Run the server locally
+
+```sh
+cargo run -p vox-pet -- --dev-auth          # http://127.0.0.1:7710, X-Dev-User: urn:vox:user:<id>
+cargo run -p vox-pet -- --openapi > api/openapi.json   # refresh the spec after API changes
+```
+
+`--dev-auth` trusts a header and only runs on loopback. Without it every call is refused
+until vox.directory issues OAuth 2.1 access tokens (its phase 2).
 
 ## Develop
 
