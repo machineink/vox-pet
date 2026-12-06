@@ -183,3 +183,43 @@ async fn the_api_takes_directory_tokens() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+/// After a start the app's first requests arrive together, before any keys
+/// are known. They must all wait for the one key fetch, not fail.
+#[tokio::test]
+async fn requests_during_the_first_key_fetch_wait_for_it() {
+    use std::sync::atomic::AtomicUsize;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let issuer = format!("http://{}", listener.local_addr().unwrap());
+    let fetches = Arc::new(AtomicUsize::new(0));
+    let served = fetches.clone();
+    let body = jwks(&key(1), "k1");
+    let app = axum::Router::new().route(
+        "/api/oauth/jwks",
+        axum::routing::get(move || {
+            let (served, body) = (served.clone(), body.clone());
+            async move {
+                served.fetch_add(1, Ordering::SeqCst);
+                // A slow directory: the other requests arrive mid-fetch.
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                body
+            }
+        }),
+    );
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let dir = Arc::new(Directory::new(&issuer, AUD));
+    let mut c = claims();
+    c["iss"] = json!(issuer);
+    let t = token(c);
+    let calls: Vec<_> = (0..4)
+        .map(|_| {
+            let (dir, t) = (dir.clone(), t.clone());
+            tokio::spawn(async move { dir.owner(&t, NOW).await })
+        })
+        .collect();
+    for call in calls {
+        assert_eq!(call.await.unwrap().unwrap().0, SUB);
+    }
+    assert_eq!(fetches.load(Ordering::SeqCst), 1);
+}
