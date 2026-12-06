@@ -4,7 +4,8 @@
 #   2. run Litestream, which streams every change back to R2, with the server as
 #      its child: when the server stops, Litestream syncs once more and stops too.
 #
-# Needs VOX_PET_R2_BUCKET, VOX_PET_R2_ENDPOINT, LITESTREAM_ACCESS_KEY_ID and
+# VOX_PET_ISSUER (vox.directory's URL) and VOX_PET_RESOURCE (this API's URL)
+# name the sign-in tokens' issuer and audience. Needs VOX_PET_R2_BUCKET, VOX_PET_R2_ENDPOINT, LITESTREAM_ACCESS_KEY_ID and
 # LITESTREAM_SECRET_ACCESS_KEY. VOX_PET_LOCAL=1 skips R2 (a local try of the image).
 set -euo pipefail
 
@@ -13,7 +14,8 @@ export VOX_PET_R2_PREFIX="${VOX_PET_R2_PREFIX:-vox-pet}"
 BIN="${VOX_PET_BIN:-/opt/vox-pet/bin}"
 CONFIG="${VOX_PET_LITESTREAM:-/opt/vox-pet/etc/litestream.yml}"
 DB="$VOX_PET_DATA/pet.db"
-SERVER=("$BIN/vox-pet" --listen "${VOX_PET_LISTEN:-0.0.0.0:7710}" --db "$DB")
+SERVER=("$BIN/vox-pet" --listen "${VOX_PET_LISTEN:-0.0.0.0:7710}" --db "$DB"
+  --issuer "${VOX_PET_ISSUER:-https://vox.directory}" --resource "${VOX_PET_RESOURCE:-https://vox.pet/v1}")
 
 die() { echo "start: $*" >&2; exit 1; }
 mkdir -p "$VOX_PET_DATA"
@@ -28,6 +30,7 @@ for v in VOX_PET_R2_BUCKET VOX_PET_R2_ENDPOINT LITESTREAM_ACCESS_KEY_ID LITESTRE
 done
 [[ "$VOX_PET_R2_BUCKET" =~ ^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$ ]] || die "VOX_PET_R2_BUCKET isn't a bucket name"
 [[ "$VOX_PET_R2_PREFIX" =~ ^[A-Za-z0-9._-]{1,100}$ ]] || die "VOX_PET_R2_PREFIX may hold letters, digits and . _ - only"
+[[ "${VOX_PET_ISSUER:-https://x}" =~ ^https://[A-Za-z0-9.-]+$ ]] || die "VOX_PET_ISSUER must be https://<host>"
 [[ "$VOX_PET_R2_ENDPOINT" =~ ^https://[A-Za-z0-9.-]+$ ]] || die "VOX_PET_R2_ENDPOINT must be https://<host>"
 
 if [ ! -e "$DB" ]; then
