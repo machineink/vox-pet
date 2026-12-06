@@ -7,8 +7,17 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+# Swift and Kotlin bindings, built through crates/pet-ffi.
+uniffi = ["dep:uniffi"]
+# TypeScript types and wasm ABI, built through crates/pet-wasm.
+wasm = ["dep:tsify", "dep:wasm-bindgen"]
+
 [dependencies]
 serde = { workspace = true }
+uniffi = { workspace = true, optional = true }
+tsify = { workspace = true, optional = true }
+wasm-bindgen = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
