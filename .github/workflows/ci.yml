@@ -45,3 +45,25 @@ jobs:
             target/bindings/swift
             target/bindings/kotlin
             target/bindings/web
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: oven-sh/setup-bun@v2
+      - name: Install wasm-bindgen-cli matching Cargo.lock
+        run: |
+          v=$(cargo metadata --format-version 1 --locked | python3 -c "import json,sys; print(next(p['version'] for p in json.load(sys.stdin)['packages'] if p['name']=='wasm-bindgen'))")
+          cargo install wasm-bindgen-cli --version "$v" --locked
+      - run: bun install --frozen-lockfile
+      - run: bun run wasm
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run build

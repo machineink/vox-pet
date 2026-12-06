@@ -113,3 +113,33 @@ pub fn pet_next_below(
 pub fn species_starter(id: String) -> Result<JsValue, JsError> {
     to_js(&Species::starter(id))
 }
+
+/// Alpha limits the server enforces, so the app can show them before asking.
+#[derive(Serialize)]
+struct Limits {
+    max_pets_per_owner: u32,
+    max_name_chars: usize,
+    starter_species: Vec<&'static str>,
+}
+
+/// The server's alpha limits (also pulls the API types into the TypeScript
+/// declarations).
+#[wasm_bindgen(
+    js_name = apiLimits,
+    unchecked_return_type = "{ max_pets_per_owner: number; max_name_chars: number; starter_species: string[] }"
+)]
+pub fn api_limits() -> Result<JsValue, JsError> {
+    to_js(&Limits {
+        max_pets_per_owner: pet_api::MAX_PETS_PER_OWNER,
+        max_name_chars: pet_api::MAX_NAME_CHARS,
+        starter_species: pet_api::STARTER_SPECIES.to_vec(),
+    })
+}
+
+/// Checks a pet name as the server will: returns it trimmed, or throws a
+/// message to show. (Also links pet-api, which carries the API's TypeScript
+/// declarations.)
+#[wasm_bindgen(js_name = checkName)]
+pub fn check_name(name: &str) -> Result<String, JsError> {
+    pet_api::check_name(name).map_err(JsError::new)
+}

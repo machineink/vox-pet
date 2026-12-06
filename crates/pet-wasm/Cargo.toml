@@ -12,6 +12,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 pet-core = { path = "../pet-core", features = ["wasm"] }
+pet-api = { path = "../pet-api", features = ["wasm"] }
 serde = { workspace = true }
 serde-wasm-bindgen = { workspace = true }
 wasm-bindgen = { workspace = true }

@@ -7,22 +7,13 @@ use axum::extract::{Path, State as AxState};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use pet_core::{Action, ActionError, Millis, Pet, Species, Status};
-use serde::{Deserialize, Serialize};
-use utoipa::{OpenApi, ToSchema};
+use pet_core::{Millis, Pet, Species};
+use utoipa::OpenApi;
 
 use crate::State;
 use crate::auth::Owner;
-use crate::db::{self, NameState, PetRow};
-
-/// Pets one person may own during alpha.
-pub const MAX_PETS_PER_OWNER: u32 = 3;
-
-/// Longest pet name, in characters.
-pub const MAX_NAME_CHARS: usize = 24;
-
-/// Species available in alpha. Placeholder ids until the species packs exist.
-pub const STARTER_SPECIES: [&str; 3] = ["sprout", "ember", "ripple"];
+use crate::db::{self, PetRow};
+pub use pet_api::*;
 
 /// The rules of a species, if it exists.
 pub fn species(id: &str) -> Option<Species> {
@@ -59,15 +50,6 @@ pub struct ApiDoc;
 pub struct ApiError {
     status: StatusCode,
     body: ErrorBody,
-}
-
-/// Body of an error response.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct ErrorBody {
-    /// Stable code, such as `not_found` or `pet_limit`.
-    pub error: String,
-    /// Human-readable detail.
-    pub message: String,
 }
 
 impl ApiError {
@@ -116,42 +98,6 @@ impl From<rusqlite::Error> for ApiError {
     }
 }
 
-/// Body of a 409 when a care action is refused.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct ActionRefused {
-    /// Always `action_refused`.
-    pub error: String,
-    /// Why, as pet-core decided.
-    pub refused: ActionError,
-    /// The pet now, so the client can correct its prediction.
-    pub pet: PetView,
-}
-
-/// A pet as the API returns it.
-#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
-pub struct PetView {
-    /// `urn:vox:pet:<id>`.
-    pub urn: String,
-    /// Id used in paths.
-    pub id: String,
-    /// The owner's name for the pet.
-    pub name: String,
-    /// Moderation state of the name.
-    pub name_state: NameState,
-    /// Species pack id.
-    pub species: String,
-    /// When it was adopted.
-    pub adopted_at: Millis,
-    /// The stored snapshot. Clients project it with pet-core to animate
-    /// between requests.
-    pub snapshot: Pet,
-    /// The pet at `server_time`.
-    pub status: Status,
-    /// The server's clock when this was produced. Clients use it to correct
-    /// their own clock offset.
-    pub server_time: Millis,
-}
-
 fn view(row: &PetRow, now: Millis) -> Result<PetView, ApiError> {
     let sp = species(&row.species)
         .ok_or_else(|| ApiError::internal(format!("unknown species {}", row.species)))?;
@@ -193,34 +139,13 @@ fn new_id() -> Result<String, ApiError> {
 
 /// Checks a pet name and returns it trimmed.
 pub fn clean_name(name: &str) -> Result<String, ApiError> {
-    let name = name.trim();
-    let chars = name.chars().count();
-    if chars == 0 || chars > MAX_NAME_CHARS {
-        return Err(ApiError::bad_request(
-            "bad_name",
-            format!("a name is 1 to {MAX_NAME_CHARS} characters"),
-        ));
-    }
-    if name.chars().any(char::is_control) {
-        return Err(ApiError::bad_request(
-            "bad_name",
-            "a name cannot contain control characters",
-        ));
-    }
-    Ok(name.to_owned())
+    pet_api::check_name(name).map_err(|why| ApiError::bad_request("bad_name", why))
 }
 
 /// Liveness check.
 #[utoipa::path(get, path = "/v1/health", responses((status = 200, description = "Up", body = String)))]
 async fn health() -> &'static str {
     "ok"
-}
-
-/// A species and its rules.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct SpeciesList {
-    /// Every species available to adopt.
-    pub species: Vec<Species>,
 }
 
 /// Species available to adopt, with the rules clients need to predict.
@@ -233,13 +158,6 @@ async fn list_species(_owner: Owner) -> Json<SpeciesList> {
             .map(|id| Species::starter(*id))
             .collect(),
     })
-}
-
-/// The caller's pets.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct PetList {
-    /// Oldest first.
-    pub pets: Vec<PetView>,
 }
 
 /// Lists the caller's pets.
@@ -256,15 +174,6 @@ async fn list_pets(
         .map(|r| view(r, now))
         .collect::<Result<_, _>>()?;
     Ok(Json(PetList { pets }))
-}
-
-/// Adoption request.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct Adopt {
-    /// Species pack id, from `/v1/species`.
-    pub species: String,
-    /// 1 to 24 characters. Private until the moderation agent approves it.
-    pub name: String,
 }
 
 /// Adopts a new egg.
@@ -323,13 +232,6 @@ async fn get_pet(
     })
     .await?;
     Ok(Json(view(&row, now)?))
-}
-
-/// A care action request.
-#[derive(Debug, Serialize, Deserialize, ToSchema)]
-pub struct Act {
-    /// The action.
-    pub action: Action,
 }
 
 /// The result of a care action.
