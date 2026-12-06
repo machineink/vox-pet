@@ -13,11 +13,15 @@ rm -rf "$out" && mkdir -p "$out"
 cargo build -p pet-ffi --release
 lib="target/release/libpet_ffi.so"
 if [[ "$(uname)" == "Darwin" ]]; then lib="target/release/libpet_ffi.dylib"; fi
-for lang in swift kotlin python; do
+for lang in swift kotlin; do
   cargo run -q -p uniffi-bindgen --release -- generate --library "$lib" \
     --language "$lang" --out-dir "$out/$lang" --no-format
 done
-cp "$lib" "$out/python/"
+# pet_api's Python module imports pet_core's from its own package.
+cargo run -q -p uniffi-bindgen --release -- generate --library "$lib" \
+  --language python --out-dir "$out/python/vox_pet" --no-format
+touch "$out/python/vox_pet/__init__.py"
+cp "$lib" "$out/python/vox_pet/"
 python3 -I crates/pet-ffi/tests/smoke.py "$out/python"
 
 wasm="target/wasm32-unknown-unknown/release/pet_wasm.wasm"

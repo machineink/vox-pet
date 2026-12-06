@@ -17,7 +17,7 @@ vox.pet, Machine Ink's pet app, signed in through vox.directory.
 | `apps/edge` | Cloudflare Worker on vox.pet: serves the web app, passes `/v1` to the server's container, wakes it each minute (deployed with `cf`) | Started |
 | `deploy` | The server's container image: vox-pet under Litestream, SQLite streamed to R2 | Started |
 | `apps/apple` | Swift app for iOS and watchOS, widgets, Live Activities | Later |
-| `apps/android` | Kotlin app, Glance widgets | Later |
+| `apps/android` | Kotlin + Jetpack Compose app. Pet rules and API types come from `pet-core` and `pet-api` through UniFFI; signs in with vox.directory. Glance widgets later | Started |
 
 ## Shared code rule
 
@@ -53,6 +53,18 @@ vox.pet runs on Cloudflare, set up so it can move (the same image runs on Kubern
 - The `deploy` workflow builds the web app, the Worker and the image, then runs `cf deploy`. It runs on a `v*` tag or by hand. It needs these repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`.
 
 To try the image locally without R2: `docker build -f deploy/Dockerfile -t vox-pet . && docker run -e VOX_PET_LOCAL=1 -p 7710:7710 vox-pet`.
+
+## Run the Android app
+
+Needs the Android SDK and NDK, `cargo install cargo-ndk`, and Rust targets
+`aarch64-linux-android` and `x86_64-linux-android`. Gradle builds the Rust library and
+the Kotlin bindings itself.
+
+```sh
+cargo run -p vox-pet -- --dev-auth        # API on :7710, reached from the emulator at 10.0.2.2
+cd apps/android && ./gradlew installDebug  # debug builds offer the development sign-in
+./gradlew testDebugUnitTest                # unit tests call pet-core through the host library
+```
 
 ## Develop
 

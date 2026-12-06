@@ -13,3 +13,4 @@ name = "pet_ffi"
 
 [dependencies]
 pet-core = { path = "../pet-core", features = ["uniffi"] }
+pet-api = { path = "../pet-api", features = ["uniffi"] }
