@@ -36,7 +36,8 @@ export default defineConfig({
     env: {
       ASSETS: bindings.assets(),
       SERVER: bindings.durableObject({ worker: "vox-pet", exportName: "PetServer" }),
-      VOX_PET_ISSUER: bindings.text("https://vox.directory"),
+      // vox.directory, served from vox.fail for now (ISSUER in apps/web/src/session.ts must match)
+      VOX_PET_ISSUER: bindings.text("https://vox.fail"),
       VOX_PET_RESOURCE: bindings.text("https://vox.pet/v1"),
       VOX_PET_R2_BUCKET: bindings.text("vox-pet-data"),
       VOX_PET_R2_ENDPOINT: bindings.text("https://428c739b016a3b9acc55d38057a0d5ed.r2.cloudflarestorage.com"),

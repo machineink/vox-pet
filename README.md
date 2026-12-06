@@ -1,7 +1,6 @@
 # vox.pet
 
-Private repository for vox.pet, Machine Ink's pet app on [vox.directory](https://vox.directory).
-Plan: https://claude.ai/artifact/GsgEpAShMNs5a7b4NdYTqi
+vox.pet, Machine Ink's pet app, signed in through vox.directory.
 
 ## Layout
 
@@ -32,17 +31,18 @@ cargo run -p vox-pet -- --dev-auth          # http://127.0.0.1:7710, X-Dev-User:
 cargo run -p vox-pet -- --openapi > api/openapi.json   # refresh the spec after API changes
 ```
 
-`--dev-auth` trusts a header and only runs on loopback. Without it every call is refused
-until vox.directory issues OAuth 2.1 access tokens (its phase 2).
+`--dev-auth` trusts a header and only runs on loopback. Without it the server takes
+vox.directory access tokens: `--issuer https://vox.fail` (vox.directory is served from vox.fail
+until it has its own domain) and `--resource https://vox.pet/v1`.
 
 ## Run the web app locally
 
 ```sh
 cargo run -p vox-pet -- --dev-auth        # API on :7710
-cd apps/web && bun install && bun run wasm && bun run dev   # http://127.0.0.1:5173
+cd apps/web && bun install && bun run wasm && bun run dev   # http://127.0.0.1:7711
 ```
 
-Sign in with any user id (development stub). Pets are placeholder voxel models until the species packs exist.
+On loopback the sign-in page also offers a development sign-in with any user id. Pets are placeholder voxel models until the species packs exist.
 
 ## Deploy
 
