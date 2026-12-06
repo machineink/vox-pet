@@ -29,6 +29,8 @@ pub fn router(state: Arc<State>) -> axum::Router {
         .route("/v1/pets/{id}", get(get_pet))
         .route("/v1/pets/{id}/actions", post(act))
         .route("/v1/me", axum::routing::delete(delete_me))
+        .route("/v1/me/reminders", get(get_reminders).put(put_reminders))
+        .route("/v1/devices", post(add_device).delete(remove_device))
         .with_state(state)
 }
 
@@ -40,7 +42,19 @@ pub fn router(state: Arc<State>) -> axum::Router {
         version = "1",
         description = "Pets, care actions and growth. Rules are pet-core's; times are Unix milliseconds."
     ),
-    paths(health, list_species, list_pets, adopt, get_pet, act, delete_me),
+    paths(
+        health,
+        list_species,
+        list_pets,
+        adopt,
+        get_pet,
+        act,
+        delete_me,
+        get_reminders,
+        put_reminders,
+        add_device,
+        remove_device
+    ),
     components(schemas(ErrorBody, ActionRefused))
 )]
 pub struct ApiDoc;
@@ -294,4 +308,84 @@ async fn delete_me(
 ) -> Result<StatusCode, ApiError> {
     with_db(&state, move |db| Ok(db::delete_owner(db, &owner)?)).await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The caller's reminder settings (defaults until they are set).
+#[utoipa::path(get, path = "/v1/me/reminders",
+    responses((status = 200, body = ReminderPrefs), (status = 401, body = ErrorBody)))]
+async fn get_reminders(
+    AxState(state): AxState<Arc<State>>,
+    Owner(owner): Owner,
+) -> Result<Json<ReminderPrefs>, ApiError> {
+    Ok(Json(
+        with_db(&state, move |db| Ok(db::reminder_prefs(db, &owner)?)).await?,
+    ))
+}
+
+/// Sets the caller's reminder settings.
+#[utoipa::path(put, path = "/v1/me/reminders", request_body = ReminderPrefs,
+    responses((status = 200, body = ReminderPrefs), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody)))]
+async fn put_reminders(
+    AxState(state): AxState<Arc<State>>,
+    Owner(owner): Owner,
+    Json(prefs): Json<ReminderPrefs>,
+) -> Result<Json<ReminderPrefs>, ApiError> {
+    prefs
+        .check()
+        .map_err(|why| ApiError::bad_request("bad_prefs", why))?;
+    with_db(&state, move |db| {
+        Ok(db::set_reminder_prefs(db, &owner, &prefs)?)
+    })
+    .await?;
+    Ok(Json(prefs))
+}
+
+fn check_device(device: &Device) -> Result<(), ApiError> {
+    if device.token.is_empty() || device.token.len() > MAX_DEVICE_TOKEN {
+        return Err(ApiError::bad_request(
+            "bad_device",
+            format!("a device token is 1 to {MAX_DEVICE_TOKEN} bytes"),
+        ));
+    }
+    Ok(())
+}
+
+/// Registers a device for reminders. Registering is consent to reminders on it.
+#[utoipa::path(post, path = "/v1/devices", request_body = Device,
+    responses((status = 204, description = "Registered"), (status = 400, body = ErrorBody), (status = 401, body = ErrorBody)))]
+async fn add_device(
+    AxState(state): AxState<Arc<State>>,
+    Owner(owner): Owner,
+    Json(device): Json<Device>,
+) -> Result<StatusCode, ApiError> {
+    check_device(&device)?;
+    let now = (state.clock)();
+    with_db(&state, move |db| {
+        Ok(db::add_device(db, &owner, &device, now)?)
+    })
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Stops reminders on a device (sign out, or the person turned them off there).
+#[utoipa::path(delete, path = "/v1/devices", request_body = Device,
+    responses((status = 204, description = "Removed"), (status = 401, body = ErrorBody), (status = 404, body = ErrorBody)))]
+async fn remove_device(
+    AxState(state): AxState<Arc<State>>,
+    Owner(owner): Owner,
+    Json(device): Json<Device>,
+) -> Result<StatusCode, ApiError> {
+    let found = with_db(&state, move |db| {
+        Ok(db::remove_device(db, &owner, &device)?)
+    })
+    .await?;
+    if found {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::new(
+            StatusCode::NOT_FOUND,
+            "not_found",
+            "no such device",
+        ))
+    }
 }

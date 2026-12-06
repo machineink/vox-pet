@@ -14,6 +14,7 @@
 pub mod api;
 pub mod auth;
 pub mod db;
+pub mod reminders;
 
 use std::sync::{Arc, Mutex};
 

@@ -29,7 +29,27 @@ pub fn migrate(db: &Connection) -> rusqlite::Result<()> {
              action  TEXT NOT NULL,
              at      INTEGER NOT NULL
          );
-         CREATE INDEX IF NOT EXISTS pet_actions_pet ON pet_actions(pet_id, at);",
+         CREATE INDEX IF NOT EXISTS pet_actions_pet ON pet_actions(pet_id, at);
+         CREATE TABLE IF NOT EXISTS devices (
+             owner       TEXT NOT NULL,
+             platform    TEXT NOT NULL,
+             token       TEXT NOT NULL,
+             added_at    INTEGER NOT NULL,
+             PRIMARY KEY (platform, token)
+         );
+         CREATE INDEX IF NOT EXISTS devices_owner ON devices(owner);
+         CREATE TABLE IF NOT EXISTS reminder_prefs (
+             owner       TEXT PRIMARY KEY,
+             prefs       TEXT NOT NULL
+         );
+         CREATE TABLE IF NOT EXISTS reminders_sent (
+             owner       TEXT NOT NULL,
+             pet_id      TEXT NOT NULL,
+             crossing    INTEGER NOT NULL,
+             at          INTEGER NOT NULL,
+             PRIMARY KEY (pet_id, crossing)
+         );
+         CREATE INDEX IF NOT EXISTS reminders_sent_owner ON reminders_sent(owner, at);",
     )
 }
 
@@ -96,7 +116,7 @@ pub fn get_owned(db: &Connection, id: &str, owner: &str) -> rusqlite::Result<Opt
 /// All of `owner`'s pets, oldest first.
 pub fn list_owned(db: &Connection, owner: &str) -> rusqlite::Result<Vec<PetRow>> {
     let mut stmt = db.prepare(&format!(
-        "SELECT {COLUMNS} FROM pets WHERE owner = ?1 ORDER BY adopted_at, id"
+        "SELECT {COLUMNS} FROM pets WHERE owner = ?1 ORDER BY adopted_at, rowid"
     ))?;
     stmt.query_map(params![owner], row)?.collect()
 }
@@ -138,7 +158,145 @@ pub fn save_action(
 
 /// Deletes everything stored for `owner`. Returns how many pets were removed.
 pub fn delete_owner(db: &Connection, owner: &str) -> rusqlite::Result<usize> {
+    db.execute("DELETE FROM devices WHERE owner = ?1", params![owner])?;
+    db.execute(
+        "DELETE FROM reminder_prefs WHERE owner = ?1",
+        params![owner],
+    )?;
+    db.execute(
+        "DELETE FROM reminders_sent WHERE owner = ?1",
+        params![owner],
+    )?;
     db.execute("DELETE FROM pets WHERE owner = ?1", params![owner])
+}
+
+/// Every pet, for the reminder scan (alpha scale: a few hundred).
+pub fn all_pets(db: &Connection) -> rusqlite::Result<Vec<PetRow>> {
+    let mut stmt = db.prepare(&format!(
+        "SELECT {COLUMNS} FROM pets ORDER BY owner, adopted_at, rowid"
+    ))?;
+    stmt.query_map([], row)?.collect()
+}
+
+/// Registers a device for `owner`. A token moves to the newest owner that
+/// registers it (a shared or reset device).
+pub fn add_device(
+    db: &Connection,
+    owner: &str,
+    device: &pet_api::Device,
+    now: Millis,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT INTO devices (owner, platform, token, added_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (platform, token) DO UPDATE SET owner = excluded.owner, added_at = excluded.added_at",
+        params![owner, device.platform.as_str(), device.token, now],
+    )?;
+    Ok(())
+}
+
+/// Removes one of `owner`'s devices. Returns whether it existed.
+pub fn remove_device(
+    db: &Connection,
+    owner: &str,
+    device: &pet_api::Device,
+) -> rusqlite::Result<bool> {
+    let n = db.execute(
+        "DELETE FROM devices WHERE owner = ?1 AND platform = ?2 AND token = ?3",
+        params![owner, device.platform.as_str(), device.token],
+    )?;
+    Ok(n > 0)
+}
+
+/// Removes a device the push service reports as gone.
+pub fn forget_device(db: &Connection, device: &pet_api::Device) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM devices WHERE platform = ?1 AND token = ?2",
+        params![device.platform.as_str(), device.token],
+    )?;
+    Ok(())
+}
+
+/// `owner`'s devices.
+pub fn devices(db: &Connection, owner: &str) -> rusqlite::Result<Vec<pet_api::Device>> {
+    let mut stmt =
+        db.prepare("SELECT platform, token FROM devices WHERE owner = ?1 ORDER BY added_at")?;
+    let rows = stmt.query_map(params![owner], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    })?;
+    let mut out = Vec::new();
+    for r in rows {
+        let (platform, token) = r?;
+        if let Some(platform) = pet_api::Platform::parse(&platform) {
+            out.push(pet_api::Device { platform, token });
+        }
+    }
+    Ok(out)
+}
+
+/// `owner`'s reminder settings, or the defaults.
+pub fn reminder_prefs(db: &Connection, owner: &str) -> rusqlite::Result<pet_api::ReminderPrefs> {
+    let stored: Option<String> = db
+        .query_row(
+            "SELECT prefs FROM reminder_prefs WHERE owner = ?1",
+            params![owner],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(stored
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default())
+}
+
+/// Saves `owner`'s reminder settings.
+pub fn set_reminder_prefs(
+    db: &Connection,
+    owner: &str,
+    prefs: &pet_api::ReminderPrefs,
+) -> rusqlite::Result<()> {
+    let json = serde_json::to_string(prefs).expect("prefs serialize");
+    db.execute(
+        "INSERT INTO reminder_prefs (owner, prefs) VALUES (?1, ?2) ON CONFLICT (owner) DO UPDATE SET prefs = excluded.prefs",
+        params![owner, json],
+    )?;
+    Ok(())
+}
+
+/// Whether a reminder was already sent for this pet's stat crossing at `crossing`.
+pub fn reminded(db: &Connection, pet_id: &str, crossing: Millis) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT COUNT(*) FROM reminders_sent WHERE pet_id = ?1 AND crossing = ?2",
+        params![pet_id, crossing],
+        |r| r.get::<_, u32>(0),
+    )
+    .map(|n| n > 0)
+}
+
+/// Reminders sent to `owner` since `since`.
+pub fn reminders_since(db: &Connection, owner: &str, since: Millis) -> rusqlite::Result<u32> {
+    db.query_row(
+        "SELECT COUNT(*) FROM reminders_sent WHERE owner = ?1 AND at >= ?2",
+        params![owner, since],
+        |r| r.get(0),
+    )
+}
+
+/// Records a reminder and prunes records older than three days.
+pub fn record_reminder(
+    db: &Connection,
+    owner: &str,
+    pet_id: &str,
+    crossing: Millis,
+    at: Millis,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT OR IGNORE INTO reminders_sent (owner, pet_id, crossing, at) VALUES (?1, ?2, ?3, ?4)",
+        params![owner, pet_id, crossing, at],
+    )?;
+    db.execute(
+        "DELETE FROM reminders_sent WHERE at < ?1",
+        params![at - 3 * 24 * pet_core::HOUR],
+    )?;
+    Ok(())
 }
 
 /// Number of logged actions for a pet (for tests and support).
