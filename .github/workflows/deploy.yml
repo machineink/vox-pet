@@ -62,3 +62,13 @@ jobs:
           printf 'LITESTREAM_ACCESS_KEY_ID=${LITESTREAM_ACCESS_KEY_ID}\nLITESTREAM_SECRET_ACCESS_KEY=${LITESTREAM_SECRET_ACCESS_KEY}\n' > "$RUNNER_TEMP/secrets.env"
           npx cf deploy --prebuilt --mode production --secrets-file "$RUNNER_TEMP/secrets.env" \
             --tag "${GITHUB_REF_NAME}" --message "${GITHUB_SHA}"
+      - name: The site and the API answer
+        run: |
+          curl -fsS -o /dev/null https://vox.pet/
+          # the first request after a deploy starts the container (restore from R2, then the server)
+          for i in $(seq 1 12); do
+            if curl -fsS -m 60 https://vox.pet/v1/health; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::https://vox.pet/v1/health did not answer: see the container's logs in the Cloudflare dashboard"
+          exit 1
