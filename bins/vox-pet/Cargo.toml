@@ -20,6 +20,8 @@ getrandom = { workspace = true }
 ed25519-dalek = { workspace = true }
 base64 = { workspace = true }
 reqwest = { workspace = true }
+web-push-native = { workspace = true }
+http = "1"
 
 [dev-dependencies]
 tower = { workspace = true }

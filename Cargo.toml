@@ -6,7 +6,7 @@ members = ["crates/*", "bins/*"]
 edition = "2024"
 license = "LicenseRef-Proprietary"
 publish = false
-rust-version = "1.88"
+rust-version = "1.89"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -24,4 +24,5 @@ tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
 ed25519-dalek = "2"
 base64 = "0.22"
+web-push-native = "0.6"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }

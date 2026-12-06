@@ -3,7 +3,8 @@
 # hand from the Actions tab.
 #
 # Repository secrets: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID,
-# LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY.
+# LITESTREAM_ACCESS_KEY_ID, LITESTREAM_SECRET_ACCESS_KEY. The web push (VAPID) key is made on
+# the first run and kept as a Worker secret; changing it would end every browser's subscription.
 name: deploy
 
 on:
@@ -49,6 +50,26 @@ jobs:
         run: |
           npm ci
           npx cf build --mode production
+      - name: Web push key (made once, kept as a Worker secret)
+        working-directory: apps/edge
+        env:
+          CF_SEND_TELEMETRY: "false"
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if out=$(npx cf workers secrets get VOX_PET_VAPID_PRIVATE --worker vox-pet 2>&1); then
+            echo "the web push key exists"
+          elif echo "$out" | grep -qiE "not found|does not exist|10056|10007"; then
+            # a P-256 private key, 32 bytes base64url (what `vox-pet --vapid-keygen` prints)
+            key=$(node -e "const {generateKeyPairSync}=require('node:crypto');console.log(generateKeyPairSync('ec',{namedCurve:'P-256'}).privateKey.export({format:'jwk'}).d)")
+            echo "::add-mask::$key"
+            npx cf workers secrets update VOX_PET_VAPID_PRIVATE --worker vox-pet --type secret_text --text "$key" >/dev/null
+            echo "made the web push key"
+          else
+            echo "$out" | grep -v -i "secret" | tail -5
+            echo "::error::could not check the web push key"
+            exit 1
+          fi
       - name: Deploy
         working-directory: apps/edge
         env:

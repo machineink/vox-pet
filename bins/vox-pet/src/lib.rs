@@ -14,6 +14,7 @@
 pub mod api;
 pub mod auth;
 pub mod db;
+pub mod push;
 pub mod reminders;
 
 use std::sync::{Arc, Mutex};
@@ -46,6 +47,8 @@ pub struct State {
     pub clock: Clock,
     /// How callers are identified.
     pub auth: Auth,
+    /// The VAPID public key browsers subscribe with, when web push is on.
+    pub web_push_key: std::sync::OnceLock<String>,
 }
 
 impl State {
@@ -57,6 +60,7 @@ impl State {
             db: Mutex::new(conn),
             clock,
             auth,
+            web_push_key: std::sync::OnceLock::new(),
         }))
     }
 }

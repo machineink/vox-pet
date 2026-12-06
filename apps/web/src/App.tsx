@@ -6,6 +6,7 @@ import { Api } from "./api";
 import { ServerClock } from "./clock";
 import { DevSession, DirectorySession, isLoopback, type Session, SignedOut } from "./session";
 import { PetScreen } from "./PetScreen";
+import { Settings } from "./Settings";
 
 export function App() {
   const [session, setSession] = useState<Session | undefined>(() => DevSession.restore());
@@ -81,6 +82,7 @@ function Home(props: { session: Session; onSignOut: () => void }) {
   const [species, setSpecies] = useState<Species[]>([]);
   const [open, setOpen] = useState<PetView>();
   const [error, setError] = useState<string>();
+  const [settings, setSettings] = useState(false);
 
   const load = () =>
     Promise.all([api.pets(), api.species()]).then(
@@ -94,6 +96,13 @@ function Home(props: { session: Session; onSignOut: () => void }) {
   useEffect(() => void load(), [api]);
 
   const rulesFor = (id: string) => species.find((s) => s.id === id);
+  if (settings) {
+    return (
+      <Container size="xs" py="md">
+        <Settings api={api} onBack={() => setSettings(false)} onDeleted={props.onSignOut} />
+      </Container>
+    );
+  }
   if (open) {
     const rules = rulesFor(open.species);
     if (rules) {
@@ -110,9 +119,14 @@ function Home(props: { session: Session; onSignOut: () => void }) {
       <Stack>
         <Group justify="space-between">
           <Title>vox.pet</Title>
-          <Button variant="subtle" onClick={props.onSignOut}>
-            Sign out
-          </Button>
+          <Group gap="xs">
+            <Button variant="subtle" onClick={() => setSettings(true)}>
+              Settings
+            </Button>
+            <Button variant="subtle" onClick={props.onSignOut}>
+              Sign out
+            </Button>
+          </Group>
         </Group>
         {error && <Alert color="red">{error}</Alert>}
         {pets?.map((p) => {
