@@ -11,7 +11,10 @@ val workspace: Directory = rootProject.layout.projectDirectory.dir("../..")
 
 android {
     namespace = "pet.vox.app"
-    compileSdk = 36
+    // Compose 1.13 needs Android 37.1 APIs to compile against.
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "pet.vox"
