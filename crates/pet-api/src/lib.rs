@@ -122,6 +122,115 @@ pub struct Act {
     pub action: Action,
 }
 
+/// Most reminders one person gets in any 24 hours.
+pub const MAX_REMINDERS_PER_DAY: u32 = 2;
+
+/// A reminder is due when a stat drops below this (milli-points).
+pub const REMINDER_BELOW: u32 = 30_000;
+
+/// Where a device gets notifications.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub enum Platform {
+    /// Apple Push Notification service (iOS, watchOS).
+    Apns,
+    /// Firebase Cloud Messaging (Android).
+    Fcm,
+    /// Web Push (the installed web app). The token is the subscription JSON.
+    WebPush,
+}
+
+impl Platform {
+    /// Storage form.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Platform::Apns => "apns",
+            Platform::Fcm => "fcm",
+            Platform::WebPush => "web_push",
+        }
+    }
+
+    /// Parses the storage form.
+    pub fn parse(s: &str) -> Option<Platform> {
+        match s {
+            "apns" => Some(Platform::Apns),
+            "fcm" => Some(Platform::Fcm),
+            "web_push" => Some(Platform::WebPush),
+            _ => None,
+        }
+    }
+}
+
+/// A device to notify. Registering one is the person's consent to reminders on it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct Device {
+    /// Push service.
+    pub platform: Platform,
+    /// The push service's token for this app on this device (at most 4096 bytes).
+    pub token: String,
+}
+
+/// Longest device token accepted, in bytes.
+pub const MAX_DEVICE_TOKEN: usize = 4096;
+
+/// When and whether to send reminders. Times are minutes after local midnight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct ReminderPrefs {
+    /// Reminders on or off.
+    pub enabled: bool,
+    /// Start of quiet hours (0..1440). Equal to `quiet_end` means no quiet hours.
+    pub quiet_start: u16,
+    /// End of quiet hours (0..1440). May be before `quiet_start` (overnight).
+    pub quiet_end: u16,
+    /// The person's offset from UTC in minutes, such as -300 for New York in winter.
+    pub utc_offset_minutes: i16,
+}
+
+impl Default for ReminderPrefs {
+    /// On, quiet from 21:00 to 08:00, UTC until the app sends the real offset.
+    fn default() -> Self {
+        ReminderPrefs {
+            enabled: true,
+            quiet_start: 21 * 60,
+            quiet_end: 8 * 60,
+            utc_offset_minutes: 0,
+        }
+    }
+}
+
+impl ReminderPrefs {
+    /// Whether the values are in range.
+    pub fn check(&self) -> Result<(), &'static str> {
+        if self.quiet_start >= 1440 || self.quiet_end >= 1440 {
+            return Err("quiet hours are minutes after midnight, 0 to 1439");
+        }
+        if !(-14 * 60..=14 * 60).contains(&self.utc_offset_minutes) {
+            return Err("utc_offset_minutes is -840 to 840");
+        }
+        Ok(())
+    }
+
+    /// Whether `now` (Unix ms) falls in quiet hours for this person.
+    pub fn is_quiet(&self, now: Millis) -> bool {
+        if self.quiet_start == self.quiet_end {
+            return false;
+        }
+        let minute = (now.div_euclid(60_000) + i64::from(self.utc_offset_minutes)).rem_euclid(1440);
+        let (s, e) = (i64::from(self.quiet_start), i64::from(self.quiet_end));
+        if s < e {
+            (s..e).contains(&minute)
+        } else {
+            minute >= s || minute < e
+        }
+    }
+}
+
 impl NameState {
     /// Storage form.
     pub fn as_str(self) -> &'static str {
@@ -172,5 +281,56 @@ mod tests {
         assert!(check_name(&"a".repeat(MAX_NAME_CHARS + 1)).is_err());
         // The message states the limit; keep them in step.
         assert_eq!(MAX_NAME_CHARS, 24);
+    }
+
+    #[test]
+    fn quiet_hours() {
+        const MIN: Millis = 60_000;
+        let day = 1_800_000_000_000 - 1_800_000_000_000 % (1440 * MIN); // a UTC midnight
+        let p = ReminderPrefs::default(); // 21:00 to 08:00 UTC
+        assert!(p.is_quiet(day + 7 * 60 * MIN + 59 * MIN));
+        assert!(!p.is_quiet(day + 8 * 60 * MIN));
+        assert!(!p.is_quiet(day + 20 * 60 * MIN + 59 * MIN));
+        assert!(p.is_quiet(day + 21 * 60 * MIN));
+        // New York (UTC-5): 13:00 UTC is 08:00 there.
+        let ny = ReminderPrefs {
+            utc_offset_minutes: -300,
+            ..p
+        };
+        assert!(ny.is_quiet(day + 12 * 60 * MIN + 59 * MIN));
+        assert!(!ny.is_quiet(day + 13 * 60 * MIN));
+        // Daytime window, and none.
+        let day_quiet = ReminderPrefs {
+            quiet_start: 9 * 60,
+            quiet_end: 17 * 60,
+            ..p
+        };
+        assert!(
+            day_quiet.is_quiet(day + 12 * 60 * MIN) && !day_quiet.is_quiet(day + 18 * 60 * MIN)
+        );
+        assert!(
+            !ReminderPrefs {
+                quiet_start: 0,
+                quiet_end: 0,
+                ..p
+            }
+            .is_quiet(day)
+        );
+        assert!(
+            ReminderPrefs {
+                quiet_start: 1440,
+                ..p
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            ReminderPrefs {
+                utc_offset_minutes: 900,
+                ..p
+            }
+            .check()
+            .is_err()
+        );
     }
 }

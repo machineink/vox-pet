@@ -10,6 +10,84 @@
     "version": "1"
   },
   "paths": {
+    "/v1/devices": {
+      "post": {
+        "tags": [],
+        "summary": "Registers a device for reminders. Registering is consent to reminders on it.",
+        "operationId": "add_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Device"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Registered"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [],
+        "summary": "Stops reminders on a device (sign out, or the person turned them off there).",
+        "operationId": "remove_device",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Device"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/health": {
       "get": {
         "tags": [],
@@ -37,6 +115,77 @@
         "responses": {
           "204": {
             "description": "Deleted"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me/reminders": {
+      "get": {
+        "tags": [],
+        "summary": "The caller's reminder settings (defaults until they are set).",
+        "operationId": "get_reminders",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderPrefs"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [],
+        "summary": "Sets the caller's reminder settings.",
+        "operationId": "put_reminders",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReminderPrefs"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReminderPrefs"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -395,6 +544,24 @@
           }
         }
       },
+      "Device": {
+        "type": "object",
+        "description": "A device to notify. Registering one is the person's consent to reminders on it.",
+        "required": [
+          "platform",
+          "token"
+        ],
+        "properties": {
+          "platform": {
+            "$ref": "#/components/schemas/Platform",
+            "description": "Push service."
+          },
+          "token": {
+            "type": "string",
+            "description": "The push service's token for this app on this device (at most 4096 bytes)."
+          }
+        }
+      },
       "Effect": {
         "type": "object",
         "description": "What an action does.",
@@ -682,6 +849,48 @@
           "urn": {
             "type": "string",
             "description": "`urn:vox:pet:<id>`."
+          }
+        }
+      },
+      "Platform": {
+        "type": "string",
+        "description": "Where a device gets notifications.",
+        "enum": [
+          "apns",
+          "fcm",
+          "web_push"
+        ]
+      },
+      "ReminderPrefs": {
+        "type": "object",
+        "description": "When and whether to send reminders. Times are minutes after local midnight.",
+        "required": [
+          "enabled",
+          "quiet_start",
+          "quiet_end",
+          "utc_offset_minutes"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Reminders on or off."
+          },
+          "quiet_end": {
+            "type": "integer",
+            "format": "int32",
+            "description": "End of quiet hours (0..1440). May be before `quiet_start` (overnight).",
+            "minimum": 0
+          },
+          "quiet_start": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Start of quiet hours (0..1440). Equal to `quiet_end` means no quiet hours.",
+            "minimum": 0
+          },
+          "utc_offset_minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The person's offset from UTC in minutes, such as -300 for New York in winter."
           }
         }
       },

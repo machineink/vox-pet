@@ -46,6 +46,12 @@ async fn main() {
     let state = State::open(&db, system_clock(), auth.clone())
         .unwrap_or_else(|e| fail(&format!("{db}: {e}")));
 
+    // Reminders are written to the log until push-service keys are configured.
+    tokio::spawn(vox_pet::reminders::run(
+        state.clone(),
+        vox_pet::reminders::LogNotifier,
+    ));
+
     let listener = tokio::net::TcpListener::bind(listen)
         .await
         .unwrap_or_else(|e| fail(&format!("{listen}: {e}")));
